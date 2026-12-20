@@ -2,7 +2,7 @@ import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { AEMET_AREAS, formatAemet } from "../providers/aemet.js";
 import { formatHolidays } from "../providers/holidays.js";
-import { formatRenfe } from "../providers/renfe.js";
+import { formatRenfe, formatRenfeTrains } from "../providers/renfe.js";
 import { BRIEFING_MODULES, SpainDailyService } from "../service.js";
 import {
   FUEL_TYPES,
@@ -22,7 +22,7 @@ import {
 
 export const SERVER_INFO = {
   name: "spain-daily-mcp",
-  version: "0.3.0",
+  version: "0.4.0",
 } as const;
 
 export const READ_ONLY_ANNOTATIONS = {
@@ -730,6 +730,66 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     const report = await service.renfe.getAlerts(args);
     return { content: [{ type: "text", text: formatRenfe(report) }], structuredContent: { ...report } };
   }));
+
+  server.registerTool(
+    "get_renfe_trains",
+    {
+      title: "Renfe Cercanías live trains & delays",
+      description:
+        "Get live Renfe Cercanías commuter train updates, upcoming stop times, and delays nationwide across Spain.",
+      inputSchema: {
+        network: z
+          .string()
+          .optional()
+          .describe(
+            "Cercanías network, e.g. Madrid, Barcelona, Sevilla, Valencia.",
+          ),
+        line: z
+          .string()
+          .optional()
+          .describe("Line name or route ID, e.g. C-5, R2N."),
+        station: z
+          .string()
+          .optional()
+          .describe(
+            "Station or route name substring, e.g. Atocha, Sants, Guadalajara.",
+          ),
+        delayed_only: z
+          .boolean()
+          .default(false)
+          .describe("If true, return only delayed or canceled trains."),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .default(20)
+          .describe("Maximum number of trains to return (1-50, default 20)."),
+        timezone: z
+          .string()
+          .optional()
+          .describe(
+            "IANA timezone for local times (defaults to Europe/Madrid).",
+          ),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    (args) =>
+      runToolSafely(async () => {
+        const report = await service.getRenfeTrains({
+          network: normalizeOptionalText(args.network),
+          line: normalizeOptionalText(args.line),
+          station: normalizeOptionalText(args.station),
+          delayedOnly: args.delayed_only,
+          limit: args.limit,
+          timezone: normalizeOptionalText(args.timezone),
+        });
+        return {
+          content: [{ type: "text", text: formatRenfeTrains(report) }],
+          structuredContent: { ...report },
+        };
+      }),
+  );
 
   server.registerTool("get_public_holidays", {
     title: "Spanish public holidays",

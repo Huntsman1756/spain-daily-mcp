@@ -1,6 +1,11 @@
 import { AemetProvider } from "./providers/aemet.js";
 import { HolidayProvider } from "./providers/holidays.js";
-import { RenfeProvider, type RenfeOptions } from "./providers/renfe.js";
+import {
+  RenfeProvider,
+  type RenfeOptions,
+  type RenfeTrainsOptions,
+  type RenfeTrainsReport,
+} from "./providers/renfe.js";
 import { TtlCache } from "./cache.js";
 import type { AppConfig } from "./config.js";
 import { DgtTrafficProvider } from "./providers/dgt-traffic.js";
@@ -306,6 +311,15 @@ export class SpainDailyService {
       () => this.culture.searchCulturalEvents(providerOptions),
     );
     return value;
+  }
+
+  async getRenfeTrains(
+    options?: RenfeTrainsOptions,
+  ): Promise<RenfeTrainsReport> {
+    return this.renfe.getTrains({
+      ...options,
+      timezone: options?.timezone ?? this.config.defaultTimezone,
+    });
   }
 
   async getDailyBriefing(

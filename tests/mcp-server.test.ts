@@ -3,6 +3,7 @@ import type http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { strToU8, zipSync } from "fflate";
 import { loadConfig, type AppConfig } from "../src/config.js";
 import { createMcpServer } from "../src/mcp/server.js";
 import { SpainDailyService } from "../src/service.js";
@@ -168,6 +169,45 @@ function createMockFetch(): typeof fetch {
       );
     }
 
+    if (url.includes("trip_updates.json")) {
+      return new Response(
+        JSON.stringify({
+          entity: [
+            {
+              id: "tu-1",
+              tripUpdate: {
+                trip: {
+                  tripId: "00042",
+                  routeId: "10T0001C5",
+                  scheduleRelationship: "SCHEDULED",
+                },
+                delay: 180,
+                stopTimeUpdate: [
+                  {
+                    stopId: "0012",
+                    arrival: { time: 1715334900, delay: 180 },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    if (url.includes("fomento_transit.zip")) {
+      const zip = zipSync({
+        "agency.txt": strToU8("agency_id,agency_name\n01,Renfe Cercanias\n"),
+        "routes.txt": strToU8(
+          "route_id,route_short_name,route_long_name\n10T0001C5,C5,Atocha - Humanes\n",
+        ),
+        "stops.txt": strToU8("stop_id,stop_name\n0012,Sol\n"),
+        "trips.txt": strToU8("route_id,trip_id\n10T0001C5,00042\n"),
+      });
+      return new Response(zip, { status: 200 });
+    }
+
     return new Response("Not found", { status: 404 });
   };
 }
@@ -232,7 +272,7 @@ function buildDiscoverRequestInit(token?: string): RequestInit {
 }
 
 describe("MCP Server (InMemoryTransport)", () => {
-  it("lists all 9 read-only tools and executes tool calls returning Markdown + structuredContent", async () => {
+  it("lists all 10 read-only tools and executes tool calls returning Markdown + structuredContent", async () => {
     const config = loadConfig();
     const service = new SpainDailyService(config, undefined, createMockFetch());
     const mcpServer = createMcpServer(service);
@@ -258,9 +298,10 @@ describe("MCP Server (InMemoryTransport)", () => {
         "get_weather_alerts",
         "get_public_holidays",
         "get_renfe_alerts",
+        "get_renfe_trains",
       ];
 
-      assert.equal(tools.length, 9);
+      assert.equal(tools.length, 10);
       assert.deepEqual(
         tools.map((t) => t.name).sort(),
         [...expectedToolNames].sort(),
@@ -339,6 +380,26 @@ describe("MCP Server (InMemoryTransport)", () => {
       assert.equal(report.fuel?.stations[0]?.brand, "REPSOL");
       assert.equal(report.culture?.filters.fromDate, report.date);
       assert.equal(report.culture?.filters.toDate, report.date);
+
+      // 4. get_renfe_trains
+      const trainsResult = await client.callTool({
+        name: "get_renfe_trains",
+        arguments: { network: "Madrid", line: "C-5", delayed_only: true },
+      });
+      assert.notEqual(trainsResult.isError, true);
+      const trainsText =
+        trainsResult.content[0]?.type === "text"
+          ? trainsResult.content[0].text
+          : "";
+      assert.match(trainsText, /# Renfe live trains & delays/);
+      assert.match(trainsText, /C5/);
+      assert.match(trainsText, /\+3 min delay/);
+      assert.ok(trainsResult.structuredContent);
+      assert.equal(
+        (trainsResult.structuredContent as Record<string, unknown>)
+          .totalMatches,
+        1,
+      );
     } finally {
       await Promise.all([client.close(), mcpServer.close()]);
     }
@@ -382,7 +443,7 @@ describe("Streamable HTTP transport", () => {
       const healthBody = (await healthRes.json()) as Record<string, unknown>;
       assert.equal(healthBody.status, "ok");
       assert.equal(healthBody.name, "spain-daily-mcp");
-      assert.equal(healthBody.version, "0.3.0");
+      assert.equal(healthBody.version, "0.4.0");
       assert.equal(healthBody.authEnabled, false);
 
       const discoverRes = await fetch(
