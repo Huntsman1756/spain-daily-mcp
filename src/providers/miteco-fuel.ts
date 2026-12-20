@@ -1,0 +1,358 @@
+import type {
+  FuelSearchReport,
+  FuelStationPrice,
+  FuelType,
+} from "../types.js";
+
+const DEFAULT_MITECO_BASE_URL =
+  "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres";
+const USER_AGENT = "spain-daily-mcp/0.1.0";
+const REQUEST_TIMEOUT_MS = 12_000;
+
+const FUEL_FIELD_MAP: Record<FuelType, string> = {
+  gasolina95: "Precio Gasolina 95 E5",
+  gasolina98: "Precio Gasolina 98 E5",
+  gasoleoA: "Precio Gasoleo A",
+  gasoleoPremium: "Precio Gasoleo Premium",
+  glp: "Precio Gases licuados del petróleo",
+};
+
+/**
+ * Normalized Spanish province names and aliases mapped to official 2-digit INE/MITECO province codes (01-52).
+ */
+const PROVINCE_CODE_MAP: Record<string, string> = {
+  alava: "01",
+  araba: "01",
+  "araba/alava": "01",
+  "alava/araba": "01",
+  albacete: "02",
+  alicante: "03",
+  alacant: "03",
+  "alicante/alacant": "03",
+  "alacant/alicante": "03",
+  "alicante / alacant": "03",
+  "alacant / alicante": "03",
+  almeria: "04",
+  avila: "05",
+  badajoz: "06",
+  "illes balears": "07",
+  "islas baleares": "07",
+  baleares: "07",
+  balears: "07",
+  "balears (illes)": "07",
+  mallorca: "07",
+  menorca: "07",
+  ibiza: "07",
+  eivissa: "07",
+  barcelona: "08",
+  burgos: "09",
+  caceres: "10",
+  cadiz: "11",
+  castellon: "12",
+  castello: "12",
+  "castellon/castello": "12",
+  "castello/castellon": "12",
+  "castellon / castello": "12",
+  "castello / castellon": "12",
+  "ciudad real": "13",
+  cordoba: "14",
+  "a coruna": "15",
+  "la coruna": "15",
+  coruna: "15",
+  "coruna (a)": "15",
+  cuenca: "16",
+  girona: "17",
+  gerona: "17",
+  granada: "18",
+  guadalajara: "19",
+  gipuzkoa: "20",
+  guipuzcoa: "20",
+  huelva: "21",
+  huesca: "22",
+  jaen: "23",
+  leon: "24",
+  lleida: "25",
+  lerida: "25",
+  "la rioja": "26",
+  rioja: "26",
+  "rioja (la)": "26",
+  lugo: "27",
+  madrid: "28",
+  malaga: "29",
+  murcia: "30",
+  navarra: "31",
+  nafarroa: "31",
+  ourense: "32",
+  orense: "32",
+  asturias: "33",
+  "principado de asturias": "33",
+  oviedo: "33",
+  palencia: "34",
+  "las palmas": "35",
+  palmas: "35",
+  "palmas (las)": "35",
+  pontevedra: "36",
+  salamanca: "37",
+  "santa cruz de tenerife": "38",
+  "s.c. tenerife": "38",
+  "sc tenerife": "38",
+  tenerife: "38",
+  cantabria: "39",
+  santander: "39",
+  segovia: "40",
+  sevilla: "41",
+  soria: "42",
+  tarragona: "43",
+  teruel: "44",
+  toledo: "45",
+  valencia: "46",
+  "valencia/valencia": "46",
+  "valencia / valencia": "46",
+  valladolid: "47",
+  bizkaia: "48",
+  vizcaya: "48",
+  zamora: "49",
+  zaragoza: "50",
+  ceuta: "51",
+  melilla: "52",
+};
+
+interface MitecoRawStation {
+  [key: string]: string | undefined;
+}
+
+interface MitecoApiResponse {
+  Fecha?: string;
+  ListaEESSPrecio?: unknown;
+}
+
+/**
+ * Normalizes Spanish text by removing diacritics, collapsing whitespace, and lowercasing.
+ */
+function normalizeText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Resolves a Spanish province name or 2-digit INE code to an official 2-digit province code.
+ */
+function resolveProvinceCode(province: string | undefined): string | null {
+  if (!province || province.trim() === "") return null;
+  const normalized = normalizeText(province);
+
+  if (/^\d{2}$/.test(normalized)) {
+    const num = Number.parseInt(normalized, 10);
+    if (num >= 1 && num <= 52) {
+      return normalized;
+    }
+  }
+
+  return PROVINCE_CODE_MAP[normalized] ?? null;
+}
+
+/**
+ * Parses a Spanish-formatted decimal string (e.g. "1,499") into a positive finite number.
+ * Returns null if the value is empty, non-numeric, or <= 0.
+ */
+export function parseSpanishDecimal(raw: string | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+
+  const normalized = trimmed.replace(",", ".");
+  const parsed = Number(normalized);
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+
+  return parsed;
+}
+
+/**
+ * Parses a Spanish-formatted coordinate string (which may be negative or zero).
+ */
+function parseCoordinate(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+
+  const parsed = Number(trimmed.replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * Provider for official Spanish fuel station prices from MITECO Geoportal.
+ */
+export class MitecoFuelProvider {
+  private readonly baseUrl: string;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(options?: { baseUrl?: string; fetchFn?: typeof fetch }) {
+    this.baseUrl = (options?.baseUrl ?? DEFAULT_MITECO_BASE_URL).replace(
+      /\/+$/,
+      "",
+    );
+    this.fetchFn = options?.fetchFn ?? fetch;
+  }
+
+  /**
+   * Finds the cheapest fuel stations matching the given fuel type and optional location filters.
+   */
+  async findCheapestFuel(options?: {
+    fuelType?: FuelType;
+    province?: string;
+    municipality?: string;
+    postalCode?: string;
+    limit?: number;
+  }): Promise<FuelSearchReport> {
+    const fuelType: FuelType = options?.fuelType ?? "gasolina95";
+    const provinceFilter = options?.province?.trim() || undefined;
+    const municipalityFilter = options?.municipality?.trim() || undefined;
+    const postalCodeFilter = options?.postalCode?.trim() || undefined;
+
+    const rawLimit = options?.limit ?? 10;
+    const limit = Math.min(
+      50,
+      Math.max(1, Math.trunc(Number.isFinite(rawLimit) ? rawLimit : 10)),
+    );
+
+    const provinceCode = resolveProvinceCode(provinceFilter);
+    const url = provinceCode
+      ? `${this.baseUrl}/FiltroProvincia/${provinceCode}`
+      : `${this.baseUrl}/`;
+    const fetchedAt = new Date().toISOString();
+
+    const response = await this.fetchFn(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    if (response.status === 503) {
+      throw new Error(
+        "MITECO Geoportal fuel service is temporarily unavailable (HTTP 503).",
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `MITECO Geoportal fuel API error: HTTP ${response.status} ${response.statusText}`.trim(),
+      );
+    }
+
+    const payload = (await response.json()) as MitecoApiResponse;
+    const rawStations = Array.isArray(payload?.ListaEESSPrecio)
+      ? (payload.ListaEESSPrecio as MitecoRawStation[])
+      : [];
+
+    const priceField = FUEL_FIELD_MAP[fuelType];
+    const normalizedProvinceFilter = provinceFilter
+      ? normalizeText(provinceFilter)
+      : undefined;
+    const normalizedMunicipalityFilter = municipalityFilter
+      ? normalizeText(municipalityFilter)
+      : undefined;
+
+    const matches: FuelStationPrice[] = [];
+
+    for (let i = 0; i < rawStations.length; i++) {
+      const entry = rawStations[i];
+      if (!entry || typeof entry !== "object") continue;
+
+      const price = parseSpanishDecimal(entry[priceField]);
+      if (price === null) continue;
+
+      const stationProvince = entry["Provincia"]?.trim() ?? "";
+      const stationMunicipality =
+        entry["Municipio"]?.trim() || entry["Localidad"]?.trim() || "";
+      const stationPostalCode = entry["C.P."]?.trim() ?? "";
+
+      if (normalizedProvinceFilter) {
+        const stationProvinceCode =
+          entry["IDProvincia"]?.trim() ||
+          resolveProvinceCode(stationProvince);
+        const matchesCode =
+          provinceCode !== null &&
+          stationProvinceCode !== null &&
+          stationProvinceCode === provinceCode;
+        const matchesSubstring = normalizeText(stationProvince).includes(
+          normalizedProvinceFilter,
+        );
+        if (!matchesCode && !matchesSubstring) {
+          continue;
+        }
+      }
+
+      if (normalizedMunicipalityFilter) {
+        if (
+          !normalizeText(stationMunicipality).includes(
+            normalizedMunicipalityFilter,
+          )
+        ) {
+          continue;
+        }
+      }
+
+      if (postalCodeFilter) {
+        if (!stationPostalCode.startsWith(postalCodeFilter)) {
+          continue;
+        }
+      }
+
+      const brand = entry["Rótulo"]?.trim() || "";
+      const address = entry["Dirección"]?.trim() ?? "";
+      const id =
+        entry["IDEESS"]?.trim() ||
+        `${stationPostalCode || "unknown"}-${i}`;
+
+      matches.push({
+        id,
+        brand,
+        address,
+        municipality: stationMunicipality,
+        province: stationProvince,
+        postalCode: stationPostalCode,
+        schedule: entry["Horario"]?.trim() || undefined,
+        latitude: parseCoordinate(entry["Latitud"]),
+        longitude: parseCoordinate(entry["Longitud (WGS84)"]),
+        fuelType,
+        priceEurPerLiter: price,
+      });
+    }
+
+    matches.sort((a, b) => a.priceEurPerLiter - b.priceEurPerLiter);
+
+    const updatedAt =
+      typeof payload?.Fecha === "string" && payload.Fecha.trim() !== ""
+        ? payload.Fecha.trim()
+        : undefined;
+
+    return {
+      fuelType,
+      filters: {
+        ...(provinceFilter ? { province: provinceFilter } : {}),
+        ...(municipalityFilter ? { municipality: municipalityFilter } : {}),
+        ...(postalCodeFilter ? { postalCode: postalCodeFilter } : {}),
+      },
+      ...(updatedAt ? { updatedAt } : {}),
+      totalMatches: matches.length,
+      stations: matches.slice(0, limit),
+      source: {
+        provider: "miteco-fuel",
+        attribution:
+          "Fuel price data provided by Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO Geoportal)",
+        sourceUrl: url,
+        fetchedAt,
+      },
+    };
+  }
+}

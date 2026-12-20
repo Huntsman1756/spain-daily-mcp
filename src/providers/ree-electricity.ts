@@ -1,0 +1,239 @@
+import type {
+  ElectricityPricesReport,
+  HourlyElectricityPrice,
+} from "../types.js";
+
+const DEFAULT_REE_PVPC_BASE_URL =
+  "https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real";
+const USER_AGENT = "spain-daily-mcp/0.1.0";
+const REQUEST_TIMEOUT_MS = 10_000;
+
+interface ReeValueItem {
+  value?: unknown;
+  datetime?: unknown;
+}
+
+interface ReeIncludedSeries {
+  type?: unknown;
+  id?: unknown;
+  attributes?: {
+    title?: unknown;
+    values?: unknown;
+  };
+}
+
+interface ReeApiResponse {
+  included?: unknown;
+  errors?: unknown;
+}
+
+/**
+ * Returns today's date in Europe/Madrid formatted as YYYY-MM-DD.
+ */
+function getMadridTodayDate(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Madrid",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+  const day = parts.find((p) => p.type === "day")?.value;
+
+  if (!year || !month || !day) {
+    throw new Error("Unable to determine current date in Europe/Madrid.");
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Parses the hour (0-23) from an ISO-8601 datetime string.
+ */
+function parseHourFromDatetime(datetime: string): number | null {
+  const match = /T(\d{2}):/.exec(datetime);
+  if (match) {
+    const hour = Number.parseInt(match[1], 10);
+    if (hour >= 0 && hour <= 23) {
+      return hour;
+    }
+  }
+
+  const parsed = new Date(datetime);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.getUTCHours();
+  }
+
+  return null;
+}
+
+/**
+ * Selects the PVPC series from the REE apidatos `included` array.
+ */
+function selectPvpcSeries(included: ReeIncludedSeries[]): ReeIncludedSeries | undefined {
+  return (
+    included.find((series) => String(series?.id) === "1001") ??
+    included.find(
+      (series) =>
+        typeof series?.attributes?.title === "string" &&
+        /pvpc/i.test(series.attributes.title),
+    ) ??
+    included[0]
+  );
+}
+
+/**
+ * Provider for official Spanish PVPC hourly electricity prices from Red Eléctrica de España (REE apidatos).
+ */
+export class ReeElectricityProvider {
+  private readonly baseUrl: string;
+  private readonly fetchFn: typeof fetch;
+
+  constructor(options?: { baseUrl?: string; fetchFn?: typeof fetch }) {
+    this.baseUrl = (options?.baseUrl ?? DEFAULT_REE_PVPC_BASE_URL).replace(
+      /\/+$/,
+      "",
+    );
+    this.fetchFn = options?.fetchFn ?? fetch;
+  }
+
+  /**
+   * Fetches hourly PVPC electricity prices for a given date (defaults to today in Europe/Madrid).
+   */
+  async getElectricityPrices(options?: {
+    date?: string;
+    geo?: string;
+  }): Promise<ElectricityPricesReport> {
+    const date = options?.date?.trim() || getMadridTodayDate();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error(
+        `Invalid date "${date}". Expected YYYY-MM-DD format.`,
+      );
+    }
+
+    const geo = options?.geo?.trim() || "peninsular";
+    const url = `${this.baseUrl}?start_date=${date}T00:00&end_date=${date}T23:59&time_trunc=hour`;
+    const fetchedAt = new Date().toISOString();
+
+    const response = await this.fetchFn(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `REE PVPC API error: HTTP ${response.status} ${response.statusText}`.trim(),
+      );
+    }
+
+    const payload = (await response.json()) as ReeApiResponse;
+    if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
+      throw new Error(
+        `REE PVPC API returned errors: ${JSON.stringify(payload.errors)}`,
+      );
+    }
+
+    const included = Array.isArray(payload?.included)
+      ? (payload.included as ReeIncludedSeries[])
+      : [];
+
+    const series = selectPvpcSeries(included);
+    const rawValues = Array.isArray(series?.attributes?.values)
+      ? (series.attributes.values as ReeValueItem[])
+      : [];
+
+    const hourly: HourlyElectricityPrice[] = [];
+    for (const item of rawValues) {
+      if (
+        typeof item?.value !== "number" ||
+        !Number.isFinite(item.value) ||
+        typeof item?.datetime !== "string"
+      ) {
+        continue;
+      }
+
+      const hour = parseHourFromDatetime(item.datetime);
+      if (hour === null) {
+        continue;
+      }
+
+      hourly.push({
+        hour,
+        datetime: item.datetime,
+        priceEurMwh: Number(item.value.toFixed(2)),
+        priceEurKwh: Number((item.value / 1000).toFixed(4)),
+      });
+    }
+
+    hourly.sort((a, b) => a.hour - b.hour);
+
+    let averageEurKwh = 0;
+    let cheapestHour: HourlyElectricityPrice | null = null;
+    let mostExpensiveHour: HourlyElectricityPrice | null = null;
+    let best2HourWindow: ElectricityPricesReport["best2HourWindow"] = null;
+
+    if (hourly.length > 0) {
+      let sum = 0;
+      cheapestHour = hourly[0];
+      mostExpensiveHour = hourly[0];
+
+      for (const entry of hourly) {
+        sum += entry.priceEurKwh;
+        if (entry.priceEurKwh < cheapestHour.priceEurKwh) {
+          cheapestHour = entry;
+        }
+        if (entry.priceEurKwh > mostExpensiveHour.priceEurKwh) {
+          mostExpensiveHour = entry;
+        }
+      }
+
+      averageEurKwh = Number((sum / hourly.length).toFixed(4));
+
+      for (let i = 0; i < hourly.length - 1; i++) {
+        const first = hourly[i];
+        const second = hourly[i + 1];
+        if (second.hour !== first.hour + 1) {
+          continue;
+        }
+
+        const windowAvg = Number(
+          ((first.priceEurKwh + second.priceEurKwh) / 2).toFixed(4),
+        );
+        if (
+          best2HourWindow === null ||
+          windowAvg < best2HourWindow.averageEurKwh
+        ) {
+          best2HourWindow = {
+            startHour: first.hour,
+            endHour: second.hour + 1,
+            averageEurKwh: windowAvg,
+          };
+        }
+      }
+    }
+
+    return {
+      date,
+      geo,
+      currency: "EUR",
+      hourly,
+      averageEurKwh,
+      cheapestHour,
+      mostExpensiveHour,
+      best2HourWindow,
+      source: {
+        provider: "ree-pvpc",
+        attribution:
+          "Electricity price data provided by Red Eléctrica de España (REE apidatos)",
+        sourceUrl: url,
+        fetchedAt,
+      },
+    };
+  }
+}
