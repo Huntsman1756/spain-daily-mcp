@@ -5,6 +5,16 @@ All notable changes to `spain-daily-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-20
+
+### Added
+
+- **10th read-only MCP tool — `get_renfe_trains`**: nationwide live Renfe Cercanías trains, upcoming stops, estimated arrival times, and reported delays/cancellations across all Spanish Cercanías networks (Madrid, Barcelona/Rodalies, Valencia, Sevilla, Málaga, Bilbao, Asturias, Cádiz, Murcia/Alicante, Zaragoza, etc.) powered by Renfe's public `trip_updates.json` feed and static GTFS catalog (CC BY 4.0, no API key), with `network`, `line`, `station`, `delayed_only`, `limit`, and `timezone` filters.
+
+### Changed
+
+- Updated documentation and web catalog (`README.md`, `SKILL.md`, `llms.txt`, `examples/automations.md`, and `docs/index.html`) to `0.4.0` and **10 read-only tools**.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

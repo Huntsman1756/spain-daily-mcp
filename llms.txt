@@ -1,10 +1,10 @@
 # Spain Daily MCP
 
-> Read-only MCP server (9 tools) for Spanish PVPC electricity prices, MITECO fuel stations, DGT traffic incidents, Renfe Cercanías alerts, public holidays, Open-Meteo weather/air quality/pollen, optional AEMET warnings, and Madrid cultural events.
+> Read-only MCP server (10 tools) for Spanish PVPC electricity prices, MITECO fuel stations, DGT traffic incidents, Renfe Cercanías live trains and alerts, public holidays, Open-Meteo weather/air quality/pollen, optional AEMET warnings, and Madrid cultural events.
 
 Run over stdio or CLI with `npx -y spain-daily-mcp` (Node.js 20 or later; inspect schemas with `npx -y spain-daily-mcp tools`).
 
-## Read-only tools (9)
+## Read-only tools (10)
 
 - `get_electricity_prices`: Hourly PVPC prices from REE (`date`, `geo`), cheapest/peak hours, and optional contiguous window cost estimates (`duration_hours`, `consumption_kwh`).
 - `find_cheapest_fuel`: Cheapest MITECO fuel stations (`fuel_type`, `province`, `municipality`, `postal_code`, `limit`) plus optional local distance filtering (`latitude`, `longitude`, `radius_km`, `sort_by`).
@@ -12,9 +12,16 @@ Run over stdio or CLI with `npx -y spain-daily-mcp` (Node.js 20 or later; inspec
 - `get_weather_and_air_quality`: Open-Meteo weather, 1–7 day forecast, European AQI, PM2.5/PM10, UV, and 6 pollen types (`location`, `latitude`, `longitude`, `days`).
 - `search_cultural_events`: Ayuntamiento de Madrid cultural events (`query`, `city`, `free_only`, `from_date`, `to_date`, `district`, `limit`).
 - `get_renfe_alerts`: Renfe Cercanías GTFS-RT alerts (`network`, `line`, `station`, `limit`).
+- `get_renfe_trains`: Nationwide live Renfe Cercanías trains, upcoming stops, estimated arrival times, and reported delays/cancellations (`network`, `line`, `station`, `delayed_only`, `limit`, `timezone`).
 - `get_public_holidays`: Spanish national/regional holidays and Monday–Friday leave suggestions (`date`, `region`, `vacation_days`).
 - `get_weather_alerts`: Official AEMET CAP weather warnings (`area`, `limit`). Requires server-side `AEMET_API_KEY`; never request an API key in chat.
 - `get_daily_briefing`: Combined daily summary (`location`, `province`, `road`, `fuel_type`, `renfe`, `region`, `area`, `modules`) with independent per-module error handling.
+
+## CLI example
+
+```bash
+echo '{"network":"Madrid","line":"C-5","delayed_only":true,"limit":10}' | npx -y spain-daily-mcp call get_renfe_trains -
+```
 
 ## Links
 

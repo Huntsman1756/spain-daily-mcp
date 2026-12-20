@@ -6,7 +6,7 @@
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](https://nodejs.org/)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6e40c9.svg)](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
-Check electricity prices, fuel, traffic, Cercanías alerts, holidays, weather, air quality and pollen in Spain. Explore free events in Madrid.
+Check electricity prices, fuel, traffic, live Cercanías trains & alerts, holidays, weather, air quality and pollen in Spain. Explore free events in Madrid.
 
 [Quick start](#quick-start) · [npm package](https://www.npmjs.com/package/spain-daily-mcp) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
@@ -24,9 +24,9 @@ Give an agent with terminal access and permission to configure your MCP client t
 
 ## Highlights
 
-- **Optional API key (BYOK)** — 8 of 9 tools work with zero keys; only official AEMET weather warnings (`get_weather_alerts` / `alerts` module) require a server-side `AEMET_API_KEY`.
+- **Optional API key (BYOK)** — 9 of 10 tools work with zero keys; only official AEMET weather warnings (`get_weather_alerts` / `alerts` module) require a server-side `AEMET_API_KEY`.
 - **Zero web scraping** — consumes structured JSON, GTFS/GTFS-RT, CAP, and DATEX II XML feeds with full source attribution and timestamps in every tool response.
-- **9 read-only tools** — every MCP tool sets `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: true`.
+- **10 read-only tools** — every MCP tool sets `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: true`.
 - **Dual transport support** — run locally over `stdio` or remotely over stateless **Streamable HTTP** (`MCP 2026-07-28` with `2025-*` fallback), complete with a public `/health` endpoint and optional timing-safe Bearer authentication.
 - **Built-in TTL caching** — reduces load on upstream public servers with configurable per-domain cache TTLs and built-in TTLs for rail, holiday, and alert feeds.
 
@@ -41,7 +41,7 @@ Give an agent with terminal access and permission to configure your MCP client t
 | `dgt-traffic` | Dirección General de Tráfico (DGT) | Live national road traffic incidents via DATEX II v3.6 XML feed | `https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml` | `300s` (5 min) |
 | `open-meteo` | Open-Meteo | Geocoding, current weather, 1–7 day forecast, European AQI, PM2.5/PM10, UV index, and 6 pollen types | `https://api.open-meteo.com/v1/forecast` & `https://air-quality-api.open-meteo.com/v1/air-quality` | `900s` (15 min) |
 | `madrid-culture` | Ayuntamiento de Madrid (Datos Abiertos) | Municipal cultural events agenda (keyword, free entry, district, and date-range filters) | `https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json` | `3600s` (60 min) |
-| `renfe` | Renfe Operadora (Cercanías) | Live commuter rail service alerts (CC BY 4.0) enriched with static GTFS schedule references | `https://gtfsrt.renfe.com/alerts.json` & `https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip` | `30s` alerts / `86400s` (24 h) GTFS |
+| `renfe` | Renfe Operadora (Cercanías) | Live commuter rail service alerts and real-time train arrivals/delays across all Spanish Cercanías networks (CC BY 4.0) enriched with static GTFS schedule references | `https://gtfsrt.renfe.com/alerts.json`, `https://gtfsrt.renfe.com/trip_updates.json` & `https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip` | `30s` realtime / `86400s` (24 h) GTFS |
 | `nager-date` | Nager.Date | Spanish national and autonomous community public holidays & Monday–Friday leave suggestions | `https://date.nager.at/api/v3/PublicHolidays` | `86400s` (24 h) |
 | `aemet` | Agencia Estatal de Meteorología (AEMET OpenData, optional BYOK) | Official CAP weather warnings by AEMET area code (enabled when `AEMET_API_KEY` is configured) | `https://opendata.aemet.es/opendata/api/avisos_cap/ultimoelaborado/area/{area}` | `300s` (5 min) |
 
@@ -103,7 +103,7 @@ npx -y spain-daily-mcp
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [
@@ -235,6 +235,7 @@ All tools return both formatted Markdown text (`content`) and machine-readable J
 | `get_weather_and_air_quality` | `readOnlyHint: true` | `location`, `latitude`, `longitude`, `days` (1–7, default 3) | Current weather, multi-day forecast, European Air Quality Index (PM2.5/PM10/UV), and 6 pollen types via Open-Meteo. |
 | `search_cultural_events` | `readOnlyHint: true` | `query`, `city` (default `Madrid`), `free_only`, `from_date`, `to_date`, `district`, `limit` (1–50, default 15) | Searches municipal open-data cultural events (currently Madrid Datos Abiertos). |
 | `get_renfe_alerts` | `readOnlyHint: true` | `network`, `line`, `station`, `limit` (1–50, default 20) | [Renfe alerts](https://data.renfe.com/es/dataset/incidencias-avisos) (CC BY 4.0, cached 30 s) with [GTFS references](https://data.renfe.com/dataset/horarios-cercanias) cached for 24 h. Stations require explicit stop references. Network filters use route prefixes and can miss station-only alerts. |
+| `get_renfe_trains` | `readOnlyHint: true` | `network`, `line`, `station`, `delayed_only`, `limit`, `timezone` | Nationwide live Renfe Cercanías trains, upcoming stops, estimated arrival times, and reported delays/cancellations across all Spanish Cercanías networks (Madrid, Barcelona/Rodalies, Valencia, Sevilla, Málaga, Bilbao, Asturias, Cádiz, Murcia/Alicante, Zaragoza, etc.) using Renfe's public `trip_updates.json` feed and [static GTFS catalog](https://data.renfe.com/dataset/horarios-cercanias) (CC BY 4.0, no API key). |
 | `get_public_holidays` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `region` (e.g., `ES-MD`), `vacation_days` (0–15, default 5) | [Nager.Date](https://date.nager.at/) national and optional regional holidays, next holiday and leave dates for a Monday–Friday schedule. Excludes local holidays. Verify against the applicable official calendar. |
 | `get_weather_alerts` | `readOnlyHint: true` | `area` (default `esp`, e.g., `72` for Madrid), `limit` (1–50, default 20) | [AEMET OpenData](https://opendata.aemet.es/dist/) CAP warnings, cached for 5 minutes. Requires server-side `AEMET_API_KEY`. Missing data means unavailable coverage. |
 | `get_daily_briefing` | `readOnlyHint: true` | `location` (default `Madrid`), `province`, `road`, `fuel_type`, `renfe` (`network`, `line`, `station`), `region`, `area`, `modules` (1–8 items) | Defaults to electricity, weather, scoped traffic and free Madrid events when applicable. Optional filters or `modules` enable fuel, rail, holidays or alerts. |
@@ -273,7 +274,7 @@ See [`.env.example`](.env.example) for a ready-to-use template.
 | `DGT_DATEX2_URL` | `https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml` | Override DGT DATEX II feed URL |
 | `MADRID_CULTURE_URL` | `https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json` | Override Madrid open-data cultural feed URL |
 
-The JSON config file (`SPAIN_MCP_CONFIG` / `--config`) also supports `cache.maxEntries` (default `500`, min `50`), `aemetApiKey`, `http.allowedOrigin`, and Open-Meteo endpoint overrides (`endpoints.openMeteoForecastUrl`, `endpoints.openMeteoAirQualityUrl`, `endpoints.openMeteoGeocodingUrl`). The `renfe` (`30s` alerts / `86400s` GTFS), `nager-date` (`86400s`), and `aemet` (`300s`) modules use fixed built-in cache TTLs.
+The JSON config file (`SPAIN_MCP_CONFIG` / `--config`) also supports `cache.maxEntries` (default `500`, min `50`), `aemetApiKey`, `http.allowedOrigin`, and Open-Meteo endpoint overrides (`endpoints.openMeteoForecastUrl`, `endpoints.openMeteoAirQualityUrl`, `endpoints.openMeteoGeocodingUrl`). The `renfe` (`30s` realtime feeds / `86400s` GTFS), `nager-date` (`86400s`), and `aemet` (`300s`) modules use fixed built-in cache TTLs.
 
 ### CLI Flags
 
@@ -315,7 +316,7 @@ All data returned by `spain-daily-mcp` originates from third-party public APIs a
 - **Electricity (PVPC):** Red Eléctrica de España (REE) — `apidatos.ree.es`
 - **Fuel Stations:** Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO) — `sedeaplicaciones.minetur.gob.es`
 - **Road Traffic:** Dirección General de Tráfico (DGT) Punto de Acceso Nacional — `nap.dgt.es` (DATEX II)
-- **Commuter Rail Alerts:** Renfe Operadora — `gtfsrt.renfe.com` & `ssl.renfe.com` (CC BY 4.0)
+- **Commuter Rail (Alerts & Live Trains):** Renfe Operadora — `gtfsrt.renfe.com` & `ssl.renfe.com` (CC BY 4.0)
 - **Public Holidays:** [Nager.Date](https://date.nager.at/) — `date.nager.at`
 - **Weather, Air Quality & Pollen:** [Open-Meteo](https://open-meteo.com/) (open-source weather API)
 - **Official Weather Warnings (optional BYOK):** Agencia Estatal de Meteorología (AEMET OpenData) — `opendata.aemet.es`

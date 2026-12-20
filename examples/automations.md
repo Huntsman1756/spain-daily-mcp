@@ -26,6 +26,8 @@ For official AEMET weather warnings, configure `AEMET_API_KEY` on the server (op
   `{"city":"Madrid","free_only":true,"query":"teatro","limit":10}`
 - **Commuter rail alerts (`get_renfe_alerts`)**: check active Cercanías alerts on a line or network:
   `{"network":"Madrid","line":"C-5","limit":10}`
+- **Live Cercanías trains & delays (`get_renfe_trains`)**: check upcoming stops, estimated arrival times, and reported delays/cancellations across any Spanish Cercanías network (Madrid, Barcelona/Rodalies, Valencia, Sevilla, Málaga, Bilbao, Asturias, Cádiz, Murcia/Alicante, Zaragoza, etc.):
+  `{"network":"Madrid","line":"C-5","station":"Atocha","delayed_only":false,"limit":10,"timezone":"Europe/Madrid"}`
 - **Public holidays & bridges (`get_public_holidays`)**: plan leave around regional holidays (confirm local municipal calendars before booking):
   `{"region":"ES-CT","vacation_days":4}`
 - **Official weather warnings (`get_weather_alerts`)**: check active AEMET CAP warnings when `AEMET_API_KEY` is configured on the server:
@@ -52,3 +54,19 @@ Report the cheapest PVPC window, road incidents, and fuel prices. Flag any missi
 ## Fuel price alerts
 
 For an alert below €1.40 per litre, call `find_cheapest_fuel` with `{"municipality":"Madrid","fuel_type":"gasolina95"}`. Agree on a polling interval. If the client remembers the previous result, notify only when the price crosses the threshold.
+
+## Live Cercanías delay check
+
+> Check delayed trains on Madrid C-5 or upcoming trains at Barcelona Sants before heading to the station.
+
+From a terminal or scheduled script, invoke `get_renfe_trains` directly via `npx`:
+
+```bash
+echo '{"network":"Madrid","line":"C-5","delayed_only":true,"limit":10,"timezone":"Europe/Madrid"}' | npx -y spain-daily-mcp call get_renfe_trains -
+```
+
+Or check upcoming arrivals at a specific station across a network:
+
+```bash
+echo '{"network":"Barcelona","station":"Sants","limit":10,"timezone":"Europe/Madrid"}' | npx -y spain-daily-mcp call get_renfe_trains -
+```
