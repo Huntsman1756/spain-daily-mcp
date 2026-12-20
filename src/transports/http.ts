@@ -8,12 +8,13 @@ import { SpainDailyService } from "../service.js";
 
 const MCP_PROTOCOL_SUMMARY = "2026-07-28 (with 2025-* fallback)";
 
-function setCorsHeaders(res: http.ServerResponse): void {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+function setCorsHeaders(res: http.ServerResponse, origin?: string): void {
+  res.setHeader("Vary", "Origin");
+  if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type, Accept, Authorization, mcp-session-id, MCP-Protocol-Version, Last-Event-ID",
+    "Content-Type, Accept, Authorization, mcp-session-id, MCP-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID",
   );
   res.setHeader("Access-Control-Expose-Headers", "mcp-session-id");
 }
@@ -104,7 +105,12 @@ export async function startHttpServer(
   });
 
   const httpServer = http.createServer((req, res) => {
-    setCorsHeaders(res);
+    const origin = req.headers.origin;
+    if (origin !== undefined && origin !== config.http.allowedOrigin) {
+      sendJson(res, 403, { error: "Origin not allowed" });
+      return;
+    }
+    setCorsHeaders(res, origin);
 
     const method = (req.method ?? "GET").toUpperCase();
     const requestUrl = new URL(

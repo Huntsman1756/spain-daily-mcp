@@ -309,18 +309,18 @@ describe("MCP Server (InMemoryTransport)", () => {
       // 3. get_daily_briefing
       const briefingResult = await client.callTool({
         name: "get_daily_briefing",
-        arguments: { location: "Madrid", province: "Madrid" },
+        arguments: { location: "Madrid", province: "Madrid", fuel_type: "gasolina95" },
       });
       assert.notEqual(briefingResult.isError, true);
       const briefingText =
         briefingResult.content[0]?.type === "text"
           ? briefingResult.content[0].text
           : "";
-      assert.match(briefingText, /## Daily Briefing for Madrid/);
-      assert.match(briefingText, /### Weather & Air Quality/);
-      assert.match(briefingText, /### Electricity Prices/);
-      assert.match(briefingText, /### Traffic/);
-      assert.match(briefingText, /### Cultural Agenda/);
+      assert.match(briefingText, /## Resumen diario de Madrid/);
+      assert.match(briefingText, /### Tiempo y calidad del aire/);
+      assert.match(briefingText, /### Precio de la luz/);
+      assert.match(briefingText, /### Tráfico/);
+      assert.match(briefingText, /### Agenda gratuita de hoy/);
       assert.ok(briefingResult.structuredContent);
       const briefingStructured = briefingResult.structuredContent as Record<
         string,
@@ -330,6 +330,12 @@ describe("MCP Server (InMemoryTransport)", () => {
       assert.ok(briefingStructured.weatherAir);
       assert.ok(briefingStructured.traffic);
       assert.ok(briefingStructured.culture);
+      assert.match(briefingText, /### Combustible/);
+      const report = briefingResult.structuredContent as unknown as
+        import("../src/types.js").DailyBriefingReport;
+      assert.equal(report.fuel?.stations[0]?.brand, "REPSOL");
+      assert.equal(report.culture?.filters.fromDate, report.date);
+      assert.equal(report.culture?.filters.toDate, report.date);
     } finally {
       await Promise.all([client.close(), mcpServer.close()]);
     }
@@ -340,17 +346,40 @@ describe("Streamable HTTP transport", () => {
   it("serves GET /health and modern MCP 2026-07-28 POST /mcp server/discover without auth", async () => {
     const config = buildTestHttpConfig();
     const service = new SpainDailyService(config, undefined, createMockFetch());
+    config.http.allowedOrigin = loadConfig({}, {
+      SPAIN_MCP_ALLOWED_ORIGIN: "https://agent.example",
+    }).http.allowedOrigin;
     const httpServer = await startHttpServer(service, config);
 
     try {
       const baseUrl = getBoundBaseUrl(httpServer);
+
+      const preflight = await fetch(`${baseUrl}/mcp`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://agent.example",
+          "Access-Control-Request-Method": "POST",
+          "Access-Control-Request-Headers": "Mcp-Method,Mcp-Name,MCP-Protocol-Version",
+        },
+      });
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get("access-control-allow-origin"), "https://agent.example");
+      const allowed = preflight.headers.get("access-control-allow-headers") ?? "";
+      for (const header of ["Mcp-Method", "Mcp-Name", "MCP-Protocol-Version"]) {
+        assert.ok(allowed.split(", ").includes(header));
+      }
+      const denied = await fetch(`${baseUrl}/mcp`, {
+        method: "POST", headers: { Origin: "https://other.example" },
+      });
+      assert.equal(denied.status, 403);
+      assert.equal(denied.headers.get("access-control-allow-origin"), null);
 
       const healthRes = await fetch(`${baseUrl}/health`);
       assert.equal(healthRes.status, 200);
       const healthBody = (await healthRes.json()) as Record<string, unknown>;
       assert.equal(healthBody.status, "ok");
       assert.equal(healthBody.name, "spain-daily-mcp");
-      assert.equal(healthBody.version, "0.1.0");
+      assert.equal(healthBody.version, "0.2.0");
       assert.equal(healthBody.authEnabled, false);
 
       const discoverRes = await fetch(
@@ -403,4 +432,31 @@ describe("Streamable HTTP transport", () => {
       await closeHttpServer(httpServer);
     }
   });
+});
+
+it("skips unscoped traffic and optional sources for a municipality", async () => {
+  const service = new SpainDailyService(loadConfig(), undefined, createMockFetch());
+  const report = await service.getDailyBriefing({ location: "Alcalá de Henares" });
+  assert.equal(report.traffic, undefined);
+  assert.equal(report.culture, undefined);
+  assert.equal(report.fuel, undefined);
+  assert.match(report.warnings.join(" "), /provincia/);
+  const scoped = await service.getDailyBriefing({
+    location: "Alcalá de Henares", province: "Madrid",
+  });
+  assert.equal(scoped.traffic?.filters.province, "Madrid");
+});
+
+it("keeps the rest of the briefing when fuel is unavailable", async () => {
+  const mock = createMockFetch();
+  const service = new SpainDailyService(loadConfig(), undefined, async (input, init) =>
+    String(input).includes("minetur.gob.es")
+      ? new Response(null, { status: 503 })
+      : mock(input, init),
+  );
+  const report = await service.getDailyBriefing({ fuelType: "gasoleoA" });
+  assert.equal(report.fuel, undefined);
+  assert.ok(report.electricity);
+  assert.ok(report.traffic);
+  assert.match(report.warnings.join(" "), /MITECO.*503/);
 });

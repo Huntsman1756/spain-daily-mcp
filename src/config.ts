@@ -9,6 +9,11 @@ const HttpConfigSchema = z.object({
   host: z.string().min(1).default("127.0.0.1"),
   port: z.number().int().min(1).max(65535).default(3000),
   path: z.string().startsWith("/").default("/mcp"),
+  allowedOrigin: z.url().refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) && url.origin === value;
+  }, "Expected an HTTP(S) origin without a path or trailing slash").optional(),
   authToken: z.string().min(1).optional(),
 });
 
@@ -142,6 +147,7 @@ export function loadConfig(
         host: overrides.host ?? parseOptionalString(env.SPAIN_MCP_HOST),
         port: overrides.port ?? parseOptionalInt(env.SPAIN_MCP_PORT),
         path: overrides.httpPath ?? parseOptionalString(env.SPAIN_MCP_HTTP_PATH),
+        allowedOrigin: parseOptionalString(env.SPAIN_MCP_ALLOWED_ORIGIN),
         authToken:
           overrides.authToken ?? parseOptionalString(env.SPAIN_MCP_AUTH_TOKEN),
       }),

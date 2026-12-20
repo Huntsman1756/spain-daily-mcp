@@ -6,7 +6,7 @@ import type {
 
 const DEFAULT_DGT_FEED_URL =
   "https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml";
-const USER_AGENT = "spain-daily-mcp/0.1.0";
+const USER_AGENT = "spain-daily-mcp/0.2.0";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;

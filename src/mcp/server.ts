@@ -19,7 +19,7 @@ import {
 
 export const SERVER_INFO = {
   name: "spain-daily-mcp",
-  version: "0.1.0",
+  version: "0.2.0",
 } as const;
 
 export const READ_ONLY_ANNOTATIONS = {
@@ -365,7 +365,7 @@ function formatCultureMarkdown(report: CulturalEventsReport): string {
 
 function formatBriefingMarkdown(report: DailyBriefingReport): string {
   const sections: string[] = [
-    `## Daily Briefing for ${report.location} — ${report.date}`,
+    `## Resumen diario de ${report.location} — ${report.date}`,
   ];
 
   if (report.weatherAir) {
@@ -373,15 +373,15 @@ function formatBriefingMarkdown(report: DailyBriefingReport): string {
     const today = wa.daily[0];
     const aqText = wa.airQuality
       ? `AQI ${formatMetric(wa.airQuality.europeanAqi, "")} (${wa.airQuality.aqiCategory}), PM2.5 ${formatMetric(wa.airQuality.pm25, " µg/m³")}`
-      : "Air quality N/A";
+      : "Sin datos";
     sections.push(
       [
-        "### Weather & Air Quality",
-        `- **Now:** ${wa.current.weatherSummary}, ${formatMetric(wa.current.temperatureC, " °C")} (feels like ${formatMetric(wa.current.apparentTemperatureC, " °C")})`,
+        "### Tiempo y calidad del aire",
+        `- **Ahora:** ${wa.current.weatherSummary}, ${formatMetric(wa.current.temperatureC, " °C")} (sensación térmica ${formatMetric(wa.current.apparentTemperatureC, " °C")})`,
         today
-          ? `- **Today:** ${today.weatherSummary}, ${formatMetric(today.tempMinC, "°C")} / ${formatMetric(today.tempMaxC, "°C")} (precip. prob. ${formatMetric(today.precipitationProbMax, "%")}, UV max ${formatMetric(today.uvIndexMax, "")})`
-          : "- **Today:** Daily forecast unavailable",
-        `- **Air:** ${aqText}`,
+          ? `- **Hoy:** ${today.weatherSummary}, ${formatMetric(today.tempMinC, "°C")} / ${formatMetric(today.tempMaxC, "°C")} (precip. prob. ${formatMetric(today.precipitationProbMax, "%")}, UV max ${formatMetric(today.uvIndexMax, "")})`
+          : "- **Hoy:** Previsión no disponible",
+        `- **Aire:** ${aqText}`,
       ].join("\n"),
     );
   }
@@ -390,15 +390,23 @@ function formatBriefingMarkdown(report: DailyBriefingReport): string {
     const el = report.electricity;
     sections.push(
       [
-        `### Electricity Prices (PVPC ${el.geo})`,
-        `- **Average:** ${el.averageEurKwh.toFixed(4)} €/kWh`,
-        `- **Cheapest hour:** ${formatHourlySlot(el.cheapestHour)}`,
-        `- **Peak hour:** ${formatHourlySlot(el.mostExpensiveHour)}`,
+        `### Precio de la luz (PVPC ${el.geo})`,
+        `- **Media:** ${el.averageEurKwh.toFixed(4)} €/kWh`,
+        `- **Hora más barata:** ${formatHourlySlot(el.cheapestHour)}`,
+        `- **Hora más cara:** ${formatHourlySlot(el.mostExpensiveHour)}`,
         el.best2HourWindow
-          ? `- **Best 2h window:** ${String(el.best2HourWindow.startHour).padStart(2, "0")}:00–${String(el.best2HourWindow.endHour).padStart(2, "0")}:00 (${el.best2HourWindow.averageEurKwh.toFixed(4)} €/kWh avg)`
-          : "- **Best 2h window:** N/A",
+          ? `- **Mejor tramo de 2 horas:** ${String(el.best2HourWindow.startHour).padStart(2, "0")}:00–${String(el.best2HourWindow.endHour).padStart(2, "0")}:00 (${el.best2HourWindow.averageEurKwh.toFixed(4)} €/kWh de media)`
+          : "- **Mejor tramo de 2 horas:** N/A",
       ].join("\n"),
     );
+  }
+
+  if (report.fuel) {
+    const { fuelType, stations } = report.fuel;
+    const rows = stations.map((station) =>
+      `- ${station.brand} · ${station.address} · ${station.municipality} — ${station.priceEurPerLiter.toFixed(3)} €/l`,
+    );
+    sections.push(`### Combustible (${fuelType})\n${rows.join("\n") || "Sin resultados."}`);
   }
 
   if (report.traffic) {
@@ -406,10 +414,10 @@ function formatBriefingMarkdown(report: DailyBriefingReport): string {
     const topIncidents = tr.incidents.slice(0, 5);
     const body =
       topIncidents.length === 0
-        ? "No matching active traffic incidents reported."
+        ? "No se han encontrado incidencias activas."
         : topIncidents.map(formatIncidentItem).join("\n");
     sections.push(
-      `### Traffic (${tr.totalMatches} matching incident(s))\n${body}`,
+      `### Tráfico (${tr.totalMatches} ${tr.totalMatches === 1 ? "incidencia" : "incidencias"})\n${body}`,
     );
   }
 
@@ -418,10 +426,10 @@ function formatBriefingMarkdown(report: DailyBriefingReport): string {
     const topEvents = cu.events.slice(0, 5);
     const body =
       topEvents.length === 0
-        ? "No upcoming cultural events found."
+        ? "No se han encontrado eventos gratuitos para hoy."
         : topEvents.map(formatEventItem).join("\n");
     sections.push(
-      `### Cultural Agenda — ${cu.city} (${cu.totalMatches} match(es))\n${body}`,
+      `### Agenda gratuita de hoy — ${cu.city} (${cu.totalMatches})\n${body}`,
     );
   }
 
@@ -682,7 +690,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Get Daily Briefing",
       description:
-        "Get a combined daily briefing across weather/air quality, PVPC electricity prices, DGT traffic incidents, and local cultural events.",
+        "Genera un resumen diario con tiempo y calidad del aire para la localidad, precio PVPC, incidencias DGT y agenda cultural gratuita de hoy solo para Madrid. Para tráfico indica provincia o carretera. Madrid capital usa Madrid por defecto. Opcionalmente busca combustible por municipio indicando fuel_type.",
       inputSchema: {
         location: z
           .string()
@@ -696,6 +704,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           .string()
           .optional()
           .describe("Optional road filter for DGT traffic incidents (e.g., M-30, A-2)."),
+        fuel_type: z.enum(FUEL_TYPES).optional().describe("Optional MITECO fuel type; when set, searches up to five stations in the requested municipality/location."),
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -705,6 +714,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           location: normalizeOptionalText(args.location) ?? "Madrid",
           province: normalizeOptionalText(args.province),
           road: normalizeOptionalText(args.road),
+          fuelType: args.fuel_type,
         });
         return {
           content: [{ type: "text", text: formatBriefingMarkdown(report) }],

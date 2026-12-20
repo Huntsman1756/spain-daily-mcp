@@ -38,6 +38,7 @@ export interface DailyBriefingOptions {
   location?: string;
   province?: string;
   road?: string;
+  fuelType?: FuelType;
 }
 
 function getTodayDate(timezone: string): string {
@@ -262,34 +263,40 @@ export class SpainDailyService {
     const road = options.road?.trim();
     const province = options.province?.trim();
 
-    const trafficOptions = road
-      ? {
-          road,
-          ...(province ? { province } : {}),
-          limit: 5,
-        }
-      : {
-          province: province || location,
-          limit: 5,
-        };
-
     const includeCulture = isMadridCity(location);
+    const trafficProvince = province || (includeCulture ? "Madrid" : undefined);
+    const includeTraffic = Boolean(road || trafficProvince);
 
-    const [electricityResult, weatherResult, trafficResult, cultureResult] =
+    const [electricityResult, weatherResult, trafficResult, cultureResult, fuelResult] =
       await Promise.allSettled([
         this.getElectricityPrices({ date }),
         this.getWeatherAndAirQuality({ location }),
-        this.getTrafficIncidents(trafficOptions),
+        includeTraffic
+          ? this.getTrafficIncidents({ road, province: trafficProvince, limit: 5 })
+          : Promise.resolve(undefined),
         includeCulture
           ? this.searchCulturalEvents({
               city: "Madrid",
               freeOnly: true,
+              fromDate: date,
+              toDate: date,
+              limit: 5,
+            })
+          : Promise.resolve(undefined),
+        options.fuelType
+          ? this.findCheapestFuel({
+              municipality: location,
+              province,
+              fuelType: options.fuelType,
               limit: 5,
             })
           : Promise.resolve(undefined),
       ]);
 
     const warnings: string[] = [];
+    if (!includeTraffic) {
+      warnings.push("Para consultar el tráfico indica la provincia o la carretera.");
+    }
     const sources: SourceAttribution[] = [];
 
     let electricity: ElectricityPricesReport | undefined;
@@ -306,6 +313,7 @@ export class SpainDailyService {
     if (weatherResult.status === "fulfilled") {
       weatherAir = weatherResult.value;
       sources.push(...weatherAir.sources);
+      warnings.push(...weatherAir.warnings);
     } else {
       warnings.push(
         formatRejectionWarning("Weather & air quality (Open-Meteo)", weatherResult.reason),
@@ -315,7 +323,7 @@ export class SpainDailyService {
     let traffic: TrafficIncidentsReport | undefined;
     if (trafficResult.status === "fulfilled") {
       traffic = trafficResult.value;
-      sources.push(traffic.source);
+      if (traffic) sources.push(traffic.source);
     } else {
       warnings.push(
         formatRejectionWarning("Traffic (DGT DATEX II)", trafficResult.reason),
@@ -334,6 +342,14 @@ export class SpainDailyService {
       );
     }
 
+    let fuel: FuelSearchReport | undefined;
+    if (fuelResult.status === "fulfilled" && fuelResult.value !== undefined) {
+      fuel = fuelResult.value;
+      sources.push(fuel.source);
+    } else if (fuelResult.status === "rejected") {
+      warnings.push(formatRejectionWarning("Fuel (MITECO)", fuelResult.reason));
+    }
+
     return {
       date,
       location,
@@ -341,6 +357,7 @@ export class SpainDailyService {
       ...(weatherAir ? { weatherAir } : {}),
       ...(traffic ? { traffic } : {}),
       ...(culture ? { culture } : {}),
+      ...(fuel ? { fuel } : {}),
       warnings,
       sources,
     };

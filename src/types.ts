@@ -180,6 +180,7 @@ export interface DailyBriefingReport {
   weatherAir?: WeatherAirReport;
   traffic?: TrafficIncidentsReport;
   culture?: CulturalEventsReport;
+  fuel?: FuelSearchReport;
   warnings: string[];
   sources: SourceAttribution[];
 }

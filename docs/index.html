@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herramientas MCP · Huntsman1756</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5ee;color:#192f31;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1060px,91%);margin:auto;padding:28px 0}
+header,footer,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,footer{font:600 13px monospace;letter-spacing:.04em}
+header{border-bottom:1px solid #bec8bf;padding-bottom:20px}
+a{color:inherit;text-underline-offset:4px}
+h1{font-size:clamp(38px,6vw,72px);line-height:1.04;letter-spacing:-.055em;margin:40px 0 16px}
+p{margin:0 0 20px;max-width:70ch}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:20px;margin:32px 0}
+article{border:1px solid #c6ccc4;border-radius:20px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
+svg{width:100%;display:block}
+.body{padding:24px;display:flex;flex-direction:column;flex:1}
+h2{font-size:30px;letter-spacing:-.04em;margin:6px 0}
+small{font:600 13px monospace;color:#425657}
+button{color:white;background:#143f3c;padding:12px 18px;font:600 15px system-ui;border:0;border-radius:9px;cursor:pointer}
+button:hover{background:#24655f}
+.actions{margin-top:auto}
+details{border-top:1px solid #d5dad6;padding-top:14px;margin-top:20px}
+summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2ee;padding:14px;border-radius:8px;font-size:14px}
+footer{padding-top:18px;border-top:1px solid #bec8bf}
+textarea{width:100%;font:inherit;padding:12px}
+</style>
+</head>
+<body><main>
+<header><span>HUNTSMAN1756 / MCP</span><a href="https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro">Protocolo 2026-07-28 ↗</a></header>
+<h1>¿Qué quieres consultar?</h1>
+<p>Elige un servidor y copia el mensaje para tu agente. Necesitará Node.js 20 o superior e Internet para instalar las dependencias y consultar datos.</p>
+<section>
+<article data-name="spain-daily-mcp" data-version="0.2.0">
+<svg viewBox="0 0 500 142" aria-hidden="true">
+<rect width="500" height="142" fill="#ffdfab"/><circle cx="340" cy="71" r="48" fill="#f36a39"/>
+<path fill="#f4b24f" d="M0 50Q130 16 226 91T500 70V142H0Z"/>
+<path fill="#166e63" d="M0 109Q130 158 283 91T500 89V142H0Z"/>
+<path fill="#153f3d" d="M0 84Q163 90 243 142H0Z"/>
+<path d="M65 46q10-10 20 0q11-10 22 0M115 30q8-8 16 0q8-8 16 0" fill="none" stroke="#193b39" stroke-width="3"/>
+</svg>
+<div class="body">
+<small>ESPAÑA · 6 HERRAMIENTAS</small><h2>Spain Daily</h2>
+<p>Tiempo, aire, luz, combustible, tráfico y agenda municipal de Madrid.</p>
+<p class="question">¿A qué hora sale más barato poner la lavadora hoy?</p>
+</div></article>
+<article data-name="sports-schedule-mcp" data-version="0.5.0">
+<svg viewBox="0 0 500 142" aria-hidden="true">
+<rect width="500" height="142" fill="#144d45"/>
+<g fill="none" stroke="#8bd4a8" stroke-width="2" transform="rotate(-12 250 71)">
+<path d="M250 -70V220M40 -90V230M460 -90V230M40 11H120V131H40M460 11H380V131H460"/>
+<circle cx="250" cy="71" r="54"/><circle cx="250" cy="71" r="3" fill="#8bd4a8"/>
+<path d="M130 58Q225 148 359 17" stroke-dasharray="7 7" stroke="#fff"/>
+<circle cx="130" cy="58" r="10" fill="#ffdb85" stroke="none"/>
+<path d="M338 17H359V38" stroke="#fff" stroke-width="4"/>
+</g></svg>
+<div class="body">
+<small>DEPORTES · 7 HERRAMIENTAS</small><h2>Sports Schedule</h2>
+<p>Horarios, resultados, clasificaciones y calendarios de 14 deportes según la cobertura del proveedor.</p>
+<p class="question">¿Cuándo juega el Betis y qué partidos tienen hora confirmada?</p>
+</div></article>
+</section>
+<p>Ambos servidores son de solo lectura. Los recordatorios y las tareas periódicas dependen de las funciones de tu agente.</p>
+<footer><span>MIT · Node.js ≥ 20</span><a href="https://github.com/Huntsman1756">GitHub ↗</a></footer>
+</main>
+<script>
+for (const card of document.querySelectorAll("article")) {
+  const {name, version} = card.dataset;
+  const url = "https://github.com/Huntsman1756/" + name;
+  const command = "git clone --branch v" + version + " " + url + ".git\ncd " + name + "\nnpm ci\nnpm run build\nnode dist/index.js tools";
+  const message = "Instala " + url + " en la versión v" + version + " con Node.js 20 o superior. Sigue SKILL.md, ejecuta npm ci y npm run build. Configura el cliente MCP por stdio usando node y la ruta absoluta a dist/index.js. Conserva los demás servidores, comprueba tools/list y responde a esta pregunta. " + card.querySelector(".question").textContent;
+  const body = card.querySelector(".body");
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const link = document.createElement("a");
+  link.href = url;
+  link.textContent = "Repositorio ↗";
+  const button = document.createElement("button");
+  button.textContent = "Copiar para mi agente";
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      button.textContent = "Mensaje copiado";
+      setTimeout(() => button.textContent = "Copiar para mi agente", 2000);
+    } catch {
+      const area = body.querySelector("textarea") || document.createElement("textarea");
+      area.readOnly = true;
+      area.value = message;
+      area.rows = 5;
+      body.append(area);
+      area.select();
+    }
+  };
+  actions.append(button, link);
+  const details = document.createElement("details");
+  const title = document.createElement("summary");
+  title.textContent = "Instalar desde GitHub";
+  const code = document.createElement("pre");
+  code.textContent = command;
+  details.append(title, code);
+  body.append(actions, details);
+}
+</script>
+</body></html>

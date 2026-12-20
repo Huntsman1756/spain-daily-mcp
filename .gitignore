@@ -4,3 +4,5 @@ dist-tests/
 .env
 *.log
 .DS_Store
+*.tgz
+/mcp-agentes.zip

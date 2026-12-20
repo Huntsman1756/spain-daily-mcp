@@ -6,7 +6,7 @@ import type {
 
 const DEFAULT_MITECO_BASE_URL =
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres";
-const USER_AGENT = "spain-daily-mcp/0.1.0";
+const USER_AGENT = "spain-daily-mcp/0.2.0";
 const REQUEST_TIMEOUT_MS = 12_000;
 
 const FUEL_FIELD_MAP: Record<FuelType, string> = {

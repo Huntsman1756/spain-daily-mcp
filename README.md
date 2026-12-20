@@ -4,7 +4,44 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](https://nodejs.org/)
-[![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6e40c9.svg)](https://modelcontextprotocol.io/)
+[![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6e40c9.svg)](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
+
+Consulta el tiempo, el precio de la luz, las gasolineras, el tráfico y la agenda cultural de Madrid.
+
+> Cada mañana a las 8, resume el tiempo en Alcalá de Henares, las incidencias de la A-2 en Madrid, las horas de luz más baratas y el precio del diésel.
+
+[Catálogo de servidores MCP](https://huntsman1756.github.io/spain-daily-mcp/)
+
+### Conecta tu agente
+
+Copia este mensaje en un agente con acceso a la terminal y a la configuración MCP de tu equipo.
+
+> Instala https://github.com/Huntsman1756/spain-daily-mcp siguiendo su [guía para agentes](SKILL.md). Compila con Node.js 20 o superior, registra el servidor local por stdio sin modificar los demás servidores y verifica las herramientas disponibles.
+
+Los avisos recurrentes dependen del programador del agente. Consulta los [ejemplos de automatización](examples/automations.md) y el [índice de documentación](llms.txt).
+
+<details>
+<summary>Uso desde terminal sin cliente MCP</summary>
+
+```bash
+git clone https://github.com/Huntsman1756/spain-daily-mcp.git
+cd spain-daily-mcp
+npm ci
+npm run build
+node dist/index.js tools
+echo '{"location":"Alcalá de Henares","province":"Madrid","fuel_type":"gasoleoA"}' | node dist/index.js call get_daily_briefing -
+```
+
+En PowerShell usa `'{"location":"Alcalá de Henares","province":"Madrid","fuel_type":"gasoleoA"}' | node dist/index.js call get_daily_briefing -` con entrada UTF-8. También puedes pasar el objeto JSON como argumento en lugar de `-`. La salida incluye el resultado MCP en JSON. Un error de validación o ejecución devuelve un código de salida distinto de cero.
+
+</details>
+
+### Paquete local y conexión HTTP
+
+Con Node.js 20 o superior, ejecuta `npm ci` y `npm pack` desde el repositorio. El segundo comando compila el servidor y genera un archivo `.tgz`. Usa su ruta absoluta con `npx --yes --package="/ruta/al/paquete.tgz" spain-daily-mcp tools` para comprobar la instalación. Para iniciar MCP por stdio omite `tools`. No necesitas publicar en npm.
+
+Se usa [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) con `server/discover` y peticiones independientes. En [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), los clientes web que envían `Origin` requieren configurar `SPAIN_MCP_ALLOWED_ORIGIN` con el origen exacto del cliente, por ejemplo `https://agente.example` sin barra final. Los clientes sin `Origin` siguen funcionando. Para acceso remoto configura también HTTPS y autenticación.
+
 
 An open-source, read-only **Model Context Protocol (MCP)** server for official Spanish daily public data: hourly PVPC electricity prices, cheapest fuel stations, live road traffic incidents, weather, air quality, pollen, and municipal cultural events.
 
@@ -46,7 +83,7 @@ An open-source, read-only **Model Context Protocol (MCP)** server for official S
 ### 1. Install and Build
 
 ```bash
-git clone https://github.com/your-org/spain-daily-mcp.git
+git clone https://github.com/Huntsman1756/spain-daily-mcp.git
 cd spain-daily-mcp
 npm install
 npm run build
@@ -85,14 +122,14 @@ npm start
 
 #### Endpoints in HTTP Mode
 
-- **`POST/GET/DELETE /mcp`** (configurable via `SPAIN_MCP_HTTP_PATH` or `--path`): Streamable HTTP MCP endpoint. When `SPAIN_MCP_AUTH_TOKEN` is set, requests must include `Authorization: Bearer <token>`.
+- **`POST /mcp`** (configurable via `SPAIN_MCP_HTTP_PATH` or `--path`): Streamable HTTP MCP endpoint. When `SPAIN_MCP_AUTH_TOKEN` is set, requests must include `Authorization: Bearer <token>`.
 - **`GET /health`**: Public health check returning JSON status, protocol version, auth state, and enabled modules:
 
 ```json
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [
@@ -208,7 +245,7 @@ All tools return both formatted Markdown text (`content`) and machine-readable J
 | `get_dgt_traffic_incidents` | `readOnlyHint: true` | `road` (e.g., `A-1`, `M-30`), `province`, `severity` (`high`, `highest`, `medium`, `low`), `cause`, `limit` (1–100, default 20) | Fetches live Spanish road traffic incidents from DGT DATEX II. |
 | `get_weather_and_air_quality` | `readOnlyHint: true` | `location`, `latitude`, `longitude`, `days` (1–7, default 3) | Current weather, multi-day forecast, European Air Quality Index (PM2.5/PM10/UV), and 6 pollen types via Open-Meteo. |
 | `search_cultural_events` | `readOnlyHint: true` | `query`, `city` (default `Madrid`), `free_only`, `from_date`, `to_date`, `district`, `limit` (1–50, default 15) | Searches municipal open-data cultural events (currently Madrid Datos Abiertos). |
-| `get_daily_briefing` | `readOnlyHint: true` | `location` (default `Madrid`), `province`, `road` | Combined daily briefing across weather/air quality, PVPC electricity prices, DGT traffic incidents, and local cultural agenda (with graceful partial degradation if an upstream source fails). |
+| `get_daily_briefing` | `readOnlyHint: true` | `location` (default `Madrid`), `province`, `road`, optional `fuel_type` for municipal prices | Combined daily briefing across weather/air quality, PVPC electricity prices, DGT traffic incidents, and today's free Madrid events (with graceful partial degradation if an upstream source fails). |
 
 ---
 

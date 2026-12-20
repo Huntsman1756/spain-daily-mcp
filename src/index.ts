@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { loadConfig, TransportModeSchema, type CliOverrides } from "./config.js";
-import { SERVER_INFO } from "./mcp/server.js";
+import { createMcpServer, SERVER_INFO } from "./mcp/server.js";
 import { SpainDailyService } from "./service.js";
 import { startHttpServer } from "./transports/http.js";
 import { startStdioServer } from "./transports/stdio.js";
@@ -16,6 +16,9 @@ function printHelp(): void {
     "",
     "Usage:",
     "  spain-daily-mcp [options]",
+    "",
+    "  tools                  List tools and input schemas as JSON",
+    "  call <name> [json|-]   Run once with JSON arguments (- reads stdin)",
     "",
     "Options:",
     "  --transport <stdio|http>   Transport mode (default: stdio)",
@@ -163,7 +166,9 @@ function parseCliArgs(argv: string[]): ParsedCli {
 }
 
 async function main(): Promise<void> {
-  const { help, overrides } = parseCliArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const once = argv[0] === "tools" || argv[0] === "call";
+  const { help, overrides } = parseCliArgs(once ? [] : argv);
   if (help) {
     printHelp();
     return;
@@ -171,6 +176,12 @@ async function main(): Promise<void> {
 
   const config = loadConfig(overrides);
   const service = new SpainDailyService(config);
+
+  if (once) {
+    const { runOnce } = await import("./once.js");
+    await runOnce(createMcpServer(service), argv);
+    return;
+  }
 
   if (config.transport === "http") {
     const httpServer = await startHttpServer(service, config);

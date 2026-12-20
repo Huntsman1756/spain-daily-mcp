@@ -44,3 +44,10 @@ jobs:
 
       - name: Run test suite
         run: npm test
+
+      - name: Verify the packed CLI outside the checkout
+        run: |
+          tarball="$(npm pack --silent)"
+          cd "$RUNNER_TEMP"
+          npx --yes --package="$GITHUB_WORKSPACE/$tarball" spain-daily-mcp tools > tools.json
+          node -e "if (!require('./tools.json').tools?.length) process.exit(1)"
