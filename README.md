@@ -6,7 +6,7 @@
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](https://nodejs.org/)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6e40c9.svg)](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
-Look up hourly electricity prices, fuel stations, traffic, weather, air quality and pollen in Spain. Explore free events in Madrid.
+Check electricity prices, fuel, traffic, Cercanías alerts, holidays, weather, air quality and pollen in Spain. Explore free events in Madrid.
 
 [Quick start](#quick-start) · [npm package](https://www.npmjs.com/package/spain-daily-mcp) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
@@ -18,17 +18,17 @@ Give an agent with terminal access and permission to configure your MCP client t
 
 > Configure `spain-daily-mcp` over stdio using `npx -y spain-daily-mcp` (requires Node.js 20 or later; see `SKILL.md`). Keep existing servers, verify the tool list and answer this question. When is electricity cheapest today in Madrid?
 
-> **Independence Notice:** `spain-daily-mcp` is an independent, community-maintained, open-source, read-only project. It has **no official affiliation, sponsorship, or endorsement** with Red Eléctrica de España (REE), Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Dirección General de Tráfico (DGT), Ayuntamiento de Madrid, or Open-Meteo.
+> **Independence Notice:** `spain-daily-mcp` is an independent, community-maintained, open-source, read-only project. It has **no official affiliation, sponsorship, or endorsement** with Red Eléctrica de España (REE), Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Dirección General de Tráfico (DGT), Renfe Operadora, Agencia Estatal de Meteorología (AEMET), Ayuntamiento de Madrid, Nager.Date, or Open-Meteo.
 
 ---
 
 ## Highlights
 
-- **Zero API keys required out of the box** — connects directly to public official APIs and open-data feeds.
-- **Zero web scraping** — consumes structured JSON and DATEX II XML feeds with full source attribution and timestamps in every tool response.
-- **100% read-only tools** — every MCP tool sets `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: true`.
+- **Optional API key (BYOK)** — 8 of 9 tools work with zero keys; only official AEMET weather warnings (`get_weather_alerts` / `alerts` module) require a server-side `AEMET_API_KEY`.
+- **Zero web scraping** — consumes structured JSON, GTFS/GTFS-RT, CAP, and DATEX II XML feeds with full source attribution and timestamps in every tool response.
+- **9 read-only tools** — every MCP tool sets `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: true`.
 - **Dual transport support** — run locally over `stdio` or remotely over stateless **Streamable HTTP** (`MCP 2026-07-28` with `2025-*` fallback), complete with a public `/health` endpoint and optional timing-safe Bearer authentication.
-- **Built-in TTL caching** — reduces load on upstream public servers with configurable per-domain cache TTLs.
+- **Built-in TTL caching** — reduces load on upstream public servers with configurable per-domain cache TTLs and built-in TTLs for rail, holiday, and alert feeds.
 
 ---
 
@@ -36,11 +36,14 @@ Give an agent with terminal access and permission to configure your MCP client t
 
 | Module | Provider | Data Coverage | Upstream Endpoint | Default Cache TTL |
 | --- | --- | --- | --- | ---: |
-| `ree-pvpc` | Red Eléctrica de España (REE) | Hourly PVPC regulated electricity prices (€/kWh & €/MWh), daily average, cheapest/peak hours, best 2h window | `https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real` | `1800s` (30 min) |
-| `miteco-fuel` | Ministerio para la Transición Ecológica (MITECO) | Official fuel station prices across Spain (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`) | `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres` | `1800s` (30 min) |
+| `ree-pvpc` | Red Eléctrica de España (REE) | Hourly PVPC regulated electricity prices (€/kWh & €/MWh), daily average, cheapest/peak hours, best 2h window, optional window cost estimate | `https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real` | `1800s` (30 min) |
+| `miteco-fuel` | Ministerio para la Transición Ecológica (MITECO) | Official fuel station prices across Spain (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`) with optional local distance filtering | `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres` | `1800s` (30 min) |
 | `dgt-traffic` | Dirección General de Tráfico (DGT) | Live national road traffic incidents via DATEX II v3.6 XML feed | `https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml` | `300s` (5 min) |
 | `open-meteo` | Open-Meteo | Geocoding, current weather, 1–7 day forecast, European AQI, PM2.5/PM10, UV index, and 6 pollen types | `https://api.open-meteo.com/v1/forecast` & `https://air-quality-api.open-meteo.com/v1/air-quality` | `900s` (15 min) |
 | `madrid-culture` | Ayuntamiento de Madrid (Datos Abiertos) | Municipal cultural events agenda (keyword, free entry, district, and date-range filters) | `https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json` | `3600s` (60 min) |
+| `renfe` | Renfe Operadora (Cercanías) | Live commuter rail service alerts (CC BY 4.0) enriched with static GTFS schedule references | `https://gtfsrt.renfe.com/alerts.json` & `https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip` | `30s` alerts / `86400s` (24 h) GTFS |
+| `nager-date` | Nager.Date | Spanish national and autonomous community public holidays & Monday–Friday leave suggestions | `https://date.nager.at/api/v3/PublicHolidays` | `86400s` (24 h) |
+| `aemet` | Agencia Estatal de Meteorología (AEMET OpenData, optional BYOK) | Official CAP weather warnings by AEMET area code (enabled when `AEMET_API_KEY` is configured) | `https://opendata.aemet.es/opendata/api/avisos_cap/ultimoelaborado/area/{area}` | `300s` (5 min) |
 
 ---
 
@@ -100,7 +103,7 @@ npx -y spain-daily-mcp
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [
@@ -108,10 +111,14 @@ npx -y spain-daily-mcp
     "miteco-fuel",
     "dgt-traffic",
     "open-meteo",
-    "madrid-culture"
+    "madrid-culture",
+    "renfe",
+    "nager-date"
   ]
 }
 ```
+
+When `AEMET_API_KEY` is configured on the server, `"aemet"` is also included in `modules`.
 
 ### For Developers (From Source)
 
@@ -222,12 +229,19 @@ All tools return both formatted Markdown text (`content`) and machine-readable J
 
 | Tool Name | Annotations | Key Parameters | Description |
 | --- | --- | --- | --- |
-| `get_electricity_prices` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `geo` (`Peninsula`, `Canarias`, `Baleares`, `Ceuta`, `Melilla`) | Official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from REE, including daily average, cheapest/peak hours, and best 2-hour window. |
-| `find_cheapest_fuel` | `readOnlyHint: true` | `fuel_type` (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`), `province`, `municipality`, `postal_code`, `limit` (1–50, default 10) | Searches official MITECO fuel station prices sorted from cheapest to most expensive. |
+| `get_electricity_prices` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `duration_hours` (1–24), `consumption_kwh`, `geo` (`Peninsula`, `Canarias`, `Baleares`, `Ceuta`, `Melilla`) | Official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from REE, including daily average, cheapest/peak hours, best 2-hour window, and optional contiguous window cost estimate. |
+| `find_cheapest_fuel` | `readOnlyHint: true` | `fuel_type` (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`), `province`, `municipality`, `postal_code`, `latitude`, `longitude`, `radius_km`, `sort_by` (`price`, `distance`), `limit` (1–50, default 10) | Searches official MITECO fuel station prices sorted by price or straight-line distance. |
 | `get_dgt_traffic_incidents` | `readOnlyHint: true` | `road` (e.g., `A-1`, `M-30`), `province`, `severity` (`high`, `highest`, `medium`, `low`), `cause`, `limit` (1–100, default 20) | Fetches live Spanish road traffic incidents from DGT DATEX II. |
 | `get_weather_and_air_quality` | `readOnlyHint: true` | `location`, `latitude`, `longitude`, `days` (1–7, default 3) | Current weather, multi-day forecast, European Air Quality Index (PM2.5/PM10/UV), and 6 pollen types via Open-Meteo. |
 | `search_cultural_events` | `readOnlyHint: true` | `query`, `city` (default `Madrid`), `free_only`, `from_date`, `to_date`, `district`, `limit` (1–50, default 15) | Searches municipal open-data cultural events (currently Madrid Datos Abiertos). |
-| `get_daily_briefing` | `readOnlyHint: true` | `location` (default `Madrid`), `province`, `road`, optional `fuel_type` for municipal prices | Combined daily briefing across weather/air quality, PVPC electricity prices, DGT traffic incidents, and today's free Madrid events (with graceful partial degradation if an upstream source fails). |
+| `get_renfe_alerts` | `readOnlyHint: true` | `network`, `line`, `station`, `limit` (1–50, default 20) | [Renfe alerts](https://data.renfe.com/es/dataset/incidencias-avisos) (CC BY 4.0, cached 30 s) with [GTFS references](https://data.renfe.com/dataset/horarios-cercanias) cached for 24 h. Stations require explicit stop references. Network filters use route prefixes and can miss station-only alerts. |
+| `get_public_holidays` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `region` (e.g., `ES-MD`), `vacation_days` (0–15, default 5) | [Nager.Date](https://date.nager.at/) national and optional regional holidays, next holiday and leave dates for a Monday–Friday schedule. Excludes local holidays. Verify against the applicable official calendar. |
+| `get_weather_alerts` | `readOnlyHint: true` | `area` (default `esp`, e.g., `72` for Madrid), `limit` (1–50, default 20) | [AEMET OpenData](https://opendata.aemet.es/dist/) CAP warnings, cached for 5 minutes. Requires server-side `AEMET_API_KEY`. Missing data means unavailable coverage. |
+| `get_daily_briefing` | `readOnlyHint: true` | `location` (default `Madrid`), `province`, `road`, `fuel_type`, `renfe` (`network`, `line`, `station`), `region`, `area`, `modules` (1–8 items) | Defaults to electricity, weather, scoped traffic and free Madrid events when applicable. Optional filters or `modules` enable fuel, rail, holidays or alerts. |
+
+Set `modules` to request only specific sections. Supported values are `electricity`, `weather`, `traffic`, `culture`, `fuel`, `renfe`, `holidays` and `alerts`. Each provider can fail independently. See [examples](examples/automations.md).
+
+For electricity, pass `duration_hours` (1–24) and total `consumption_kwh` for the cheapest contiguous window. The estimate assumes uniform consumption and excludes fixed charges and taxes. For fuel, pass `latitude` and `longitude` with optional `radius_km` and `sort_by` (`price` or `distance`). Straight-line distances are calculated locally before applying the limit, and coordinates are never sent upstream or shared in cache keys.
 
 ---
 
@@ -246,7 +260,9 @@ See [`.env.example`](.env.example) for a ready-to-use template.
 | `SPAIN_MCP_PORT` | `3000` | HTTP bind port (`1`–`65535`) |
 | `SPAIN_MCP_HTTP_PATH` | `/mcp` | HTTP MCP endpoint path (must start with `/`) |
 | `SPAIN_MCP_AUTH_TOKEN` | *(empty)* | Optional Bearer token for protecting the HTTP MCP endpoint |
+| `SPAIN_MCP_ALLOWED_ORIGIN` | *(empty)* | Optional exact HTTP(S) `Origin` allowed for browser CORS requests (no trailing slash) |
 | `SPAIN_MCP_TIMEZONE` | `Europe/Madrid` | Default IANA timezone |
+| `AEMET_API_KEY` | *(empty)* | Optional BYOK OpenData key for official AEMET weather warnings (`get_weather_alerts` and `alerts` briefing module). Keep it server-side only; never pass it in chat. |
 | `SPAIN_MCP_CACHE_TTL_TRAFFIC` | `300` | Traffic cache TTL in seconds (min `30`) |
 | `SPAIN_MCP_CACHE_TTL_ENERGY` | `1800` | Electricity & fuel cache TTL in seconds (min `60`) |
 | `SPAIN_MCP_CACHE_TTL_WEATHER` | `900` | Weather & air quality cache TTL in seconds (min `60`) |
@@ -257,11 +273,16 @@ See [`.env.example`](.env.example) for a ready-to-use template.
 | `DGT_DATEX2_URL` | `https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml` | Override DGT DATEX II feed URL |
 | `MADRID_CULTURE_URL` | `https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json` | Override Madrid open-data cultural feed URL |
 
+The JSON config file (`SPAIN_MCP_CONFIG` / `--config`) also supports `cache.maxEntries` (default `500`, min `50`), `aemetApiKey`, `http.allowedOrigin`, and Open-Meteo endpoint overrides (`endpoints.openMeteoForecastUrl`, `endpoints.openMeteoAirQualityUrl`, `endpoints.openMeteoGeocodingUrl`). The `renfe` (`30s` alerts / `86400s` GTFS), `nager-date` (`86400s`), and `aemet` (`300s`) modules use fixed built-in cache TTLs.
+
 ### CLI Flags
 
 ```text
 Usage:
   spain-daily-mcp [options]
+
+  tools                  List tools and input schemas as JSON
+  call <name> [json|-]   Run once with JSON arguments (- reads stdin)
 
 Options:
   --transport <stdio|http>   Transport mode (default: stdio)
@@ -294,7 +315,10 @@ All data returned by `spain-daily-mcp` originates from third-party public APIs a
 - **Electricity (PVPC):** Red Eléctrica de España (REE) — `apidatos.ree.es`
 - **Fuel Stations:** Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO) — `sedeaplicaciones.minetur.gob.es`
 - **Road Traffic:** Dirección General de Tráfico (DGT) Punto de Acceso Nacional — `nap.dgt.es` (DATEX II)
+- **Commuter Rail Alerts:** Renfe Operadora — `gtfsrt.renfe.com` & `ssl.renfe.com` (CC BY 4.0)
+- **Public Holidays:** [Nager.Date](https://date.nager.at/) — `date.nager.at`
 - **Weather, Air Quality & Pollen:** [Open-Meteo](https://open-meteo.com/) (open-source weather API)
+- **Official Weather Warnings (optional BYOK):** Agencia Estatal de Meteorología (AEMET OpenData) — `opendata.aemet.es`
 - **Cultural Agenda:** Ayuntamiento de Madrid Portal de Datos Abiertos — `datos.madrid.es`
 
 Users deploying this server are responsible for complying with the terms of use and attribution requirements of each upstream public data provider. Data is provided as-is for informational purposes only.

@@ -1,6 +1,9 @@
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { SpainDailyService } from "../service.js";
+import { AEMET_AREAS, formatAemet } from "../providers/aemet.js";
+import { formatHolidays } from "../providers/holidays.js";
+import { formatRenfe } from "../providers/renfe.js";
+import { BRIEFING_MODULES, SpainDailyService } from "../service.js";
 import {
   FUEL_TYPES,
   type CulturalEvent,
@@ -19,7 +22,7 @@ import {
 
 export const SERVER_INFO = {
   name: "spain-daily-mcp",
-  version: "0.2.1",
+  version: "0.3.0",
 } as const;
 
 export const READ_ONLY_ANNOTATIONS = {
@@ -131,6 +134,12 @@ function formatElectricityMarkdown(report: ElectricityPricesReport): string {
     ].join("\n"),
   ];
 
+  if (report.requestedWindow !== undefined) {
+    const w = report.requestedWindow;
+    lines.push(w ? `Best ${w.durationHours}h start: ${w.start} · ${w.averageEurKwh} €/kWh` +
+      (w.estimatedCostEur === undefined ? "" : ` · €${w.estimatedCostEur} estimated energy cost (uniform consumption, excluding taxes and fixed charges)`)
+      : "No contiguous price window of the requested length.");
+  }
   if (report.hourly.length === 0) {
     lines.push("No hourly PVPC price entries available for this date/geo.");
   } else {
@@ -156,12 +165,14 @@ function formatStationRow(station: FuelStationPrice, index: number): string {
   const schedule = station.schedule
     ? escapeMarkdownCell(station.schedule)
     : "-";
-  return `| ${index + 1} | ${station.priceEurPerLiter.toFixed(3)} €/L | ${brand} | ${address} | ${location} | ${schedule} |`;
+  return `| ${index + 1} | ${station.priceEurPerLiter.toFixed(3)} €/L | ${brand} | ${address} | ${location}${station.distanceKm === undefined ? "" : " · " + station.distanceKm + " km"} | ${schedule} |`;
 }
 
 function formatFuelMarkdown(report: FuelSearchReport): string {
   const fuelLabel = FUEL_LABELS[report.fuelType] ?? report.fuelType;
   const activeFilters = [
+    report.filters.radiusKm ? `radius=${report.filters.radiusKm} km` : null,
+    report.filters.sortBy ? `order=${report.filters.sortBy} (straight-line distances)` : null,
     report.filters.province ? `province="${report.filters.province}"` : null,
     report.filters.municipality
       ? `municipality="${report.filters.municipality}"`
@@ -433,6 +444,12 @@ function formatBriefingMarkdown(report: DailyBriefingReport): string {
     );
   }
 
+  if (report.renfe) sections.push(formatRenfe(report.renfe));
+  if (report.alerts) sections.push(formatAemet(report.alerts));
+  if (report.holidays) {
+    const h = report.holidays.nextHoliday;
+    sections.push(h ? `### Next holiday\n${h.date} · ${h.localName}` : "No upcoming holiday found.");
+  }
   const footer = formatFooterMarkdown(report.sources, report.warnings);
   if (footer) sections.push(footer);
 
@@ -458,6 +475,8 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           .string()
           .optional()
           .describe("Date in YYYY-MM-DD format (defaults to today in Europe/Madrid)."),
+        duration_hours: z.number().int().min(1).max(24).optional().describe("Consecutive hours to optimize within the selected day."),
+        consumption_kwh: z.number().positive().optional().describe("Total kWh spread evenly over the window (default 2 hours)."),
         geo: z
           .string()
           .optional()
@@ -472,6 +491,8 @@ export function createMcpServer(service: SpainDailyService): McpServer {
         const report = await service.getElectricityPrices({
           date: normalizeOptionalText(args.date),
           geo: normalizeOptionalText(args.geo),
+          durationHours: args.duration_hours,
+          consumptionKwh: args.consumption_kwh,
         });
         return {
           content: [{ type: "text", text: formatElectricityMarkdown(report) }],
@@ -499,6 +520,10 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           .string()
           .optional()
           .describe("Filter by municipality/city name."),
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
+        radius_km: z.number().positive().max(500).optional().describe("Straight-line radius. Requires latitude and longitude."),
+        sort_by: z.enum(["price", "distance"]).optional().describe("Default price. Distance requires both coordinates."),
         postal_code: z
           .string()
           .optional()
@@ -520,6 +545,8 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           province: normalizeOptionalText(args.province),
           municipality: normalizeOptionalText(args.municipality),
           postalCode: normalizeOptionalText(args.postal_code),
+          latitude: args.latitude, longitude: args.longitude,
+          radiusKm: args.radius_km, sortBy: args.sort_by,
           limit: args.limit,
         });
         return {
@@ -685,6 +712,49 @@ export function createMcpServer(service: SpainDailyService): McpServer {
       }),
   );
 
+  const railFilters = {
+    network: z.string().trim().min(1).optional().describe("Cercanías network, e.g. Madrid."),
+    line: z.string().trim().min(1).optional().describe("Line name or route ID, e.g. C-5."),
+    station: z.string().trim().min(1).optional().describe("Station explicitly identified by Renfe."),
+  };
+  const region = z.enum(["ES-AN","ES-AR","ES-AS","ES-CB","ES-CE","ES-CL","ES-CM","ES-CN","ES-CT","ES-EX","ES-GA","ES-IB","ES-MC","ES-MD","ES-ML","ES-NC","ES-PV","ES-RI","ES-VC"])
+    .optional().describe("Autonomous community or city. Omit for national holidays only.");
+  const area = z.enum(AEMET_AREAS).optional().describe("AEMET area code, e.g. esp for Spain or 72 for Madrid.");
+  const limit = z.number().int().min(1).max(50).default(20);
+
+  server.registerTool("get_renfe_alerts", {
+    title: "Renfe Cercanías alerts",
+    description: "Find commuter rail service alerts by network, line or station. No inferred train delays.",
+    inputSchema: { ...railFilters, limit }, annotations: READ_ONLY_ANNOTATIONS,
+  }, args => runToolSafely(async () => {
+    const report = await service.renfe.getAlerts(args);
+    return { content: [{ type: "text", text: formatRenfe(report) }], structuredContent: { ...report } };
+  }));
+
+  server.registerTool("get_public_holidays", {
+    title: "Spanish public holidays",
+    description: "List national and regional holidays, next holiday and leave suggestions for a Monday-Friday workweek. Excludes local holidays.",
+    inputSchema: {
+      date: z.iso.date().optional().describe("Planning start and calendar year. Defaults to today."),
+      region, vacation_days: z.number().int().min(0).max(15).default(5),
+    }, annotations: READ_ONLY_ANNOTATIONS,
+  }, args => runToolSafely(async () => {
+    const report = await service.holidays.getHolidays({
+      date: args.date ?? service.today(), region: args.region, vacationDays: args.vacation_days,
+    });
+    return { content: [{ type: "text", text: formatHolidays(report) }], structuredContent: { ...report } };
+  }));
+
+  server.registerTool("get_weather_alerts", {
+    title: "Official AEMET warnings",
+    description: "Get official current and upcoming CAP warnings. Requires AEMET_API_KEY on the server.",
+    inputSchema: { area, limit }, annotations: READ_ONLY_ANNOTATIONS,
+  }, args => runToolSafely(async () => {
+    const report = await service.aemet.getAlerts(args.area ?? "esp", args.limit);
+    const text = formatAemet(report) + "\n" + formatFooterMarkdown([report.source], report.warnings);
+    return { content: [{ type: "text", text }], structuredContent: { ...report } };
+  }));
+
   server.registerTool(
     "get_daily_briefing",
     {
@@ -704,6 +774,9 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           .string()
           .optional()
           .describe("Optional road filter for DGT traffic incidents (e.g., M-30, A-2)."),
+        modules: z.array(z.enum(BRIEFING_MODULES)).min(1).max(8).optional().describe("Explicitly select only the modules to fetch."),
+        renfe: z.object(railFilters).optional().describe("Opt into rail alerts with optional filters."),
+        region, area,
         fuel_type: z.enum(FUEL_TYPES).optional().describe("Optional MITECO fuel type; when set, searches up to five stations in the requested municipality/location."),
       },
       annotations: READ_ONLY_ANNOTATIONS,
@@ -711,6 +784,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     async (args) =>
       runToolSafely(async () => {
         const report = await service.getDailyBriefing({
+          modules: args.modules, renfe: args.renfe, region: args.region, area: args.area,
           location: normalizeOptionalText(args.location) ?? "Madrid",
           province: normalizeOptionalText(args.province),
           road: normalizeOptionalText(args.road),

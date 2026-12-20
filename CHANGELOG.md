@@ -5,6 +5,24 @@ All notable changes to `spain-daily-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- **Three new read-only MCP tools** (bringing the server to **9 read-only tools**):
+  - `get_renfe_alerts`: Renfe Cercanías GTFS Realtime service alerts (CC BY 4.0, 30s cache) enriched with static GTFS schedule references (24h cache), filterable by `network`, `line`, `station`, and `limit`.
+  - `get_public_holidays`: Spanish national and autonomous community public holidays via Nager.Date (24h cache), next holiday lookup, and Monday–Friday bridge/leave recommendations (`date`, `region`, `vacation_days`).
+  - `get_weather_alerts`: Official AEMET OpenData CAP weather warnings (5m cache) by AEMET area code (`area`, `limit`) using optional server-side BYOK (`AEMET_API_KEY`).
+- **Modular daily briefing (`get_daily_briefing`)**: added `modules` selector (`electricity`, `weather`, `traffic`, `culture`, `fuel`, `renfe`, `holidays`, `alerts`) plus optional `renfe`, `region`, and `area` parameters.
+- **Electricity cost optimization (`get_electricity_prices`)**: added `duration_hours` (1–24) and `consumption_kwh` to find the cheapest contiguous window and estimate energy cost.
+- **Local fuel radius & distance sorting (`find_cheapest_fuel`)**: added `latitude`, `longitude`, `radius_km`, and `sort_by` (`price` | `distance`) calculated locally without sending coordinates upstream or sharing them in cache keys.
+
+### Changed
+
+- Updated server metadata to `0.3.0` and `/health` `modules` reporting (`renfe`, `nager-date`, and `aemet` when `AEMET_API_KEY` is configured).
+- Updated `README.md`, `SKILL.md`, `llms.txt`, `examples/automations.md`, `.env.example`, and `docs/index.html` to document all 9 tools, `AEMET_API_KEY`, cache/module options, and `npx -y spain-daily-mcp` usage.
+- Added unit and integration tests for Renfe, Nager.Date holidays, AEMET CAP alerts, and PVPC/fuel distance options.
+
 ## [0.2.1] - 2026-12-20
 
 - Make `npx -y spain-daily-mcp` the primary installation and execution method across `README.md`, `SKILL.md`, `llms.txt`, `examples/automations.md`, and the shared web catalog (`docs/index.html`).

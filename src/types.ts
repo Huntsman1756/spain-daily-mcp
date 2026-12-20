@@ -20,6 +20,13 @@ export interface ElectricityPricesReport {
   averageEurKwh: number;
   cheapestHour: HourlyElectricityPrice | null;
   mostExpensiveHour: HourlyElectricityPrice | null;
+  requestedWindow?: {
+    start: string;
+    lastHourStart: string;
+    durationHours: number;
+    averageEurKwh: number;
+    estimatedCostEur?: number;
+  } | null;
   best2HourWindow: {
     startHour: number;
     endHour: number;
@@ -50,6 +57,7 @@ export interface FuelStationPrice {
   longitude?: number;
   fuelType: FuelType;
   priceEurPerLiter: number;
+  distanceKm?: number;
 }
 
 export interface FuelSearchReport {
@@ -58,6 +66,8 @@ export interface FuelSearchReport {
     province?: string;
     municipality?: string;
     postalCode?: string;
+    radiusKm?: number;
+    sortBy?: "distance" | "price";
   };
   updatedAt?: string;
   totalMatches: number;
@@ -174,6 +184,9 @@ export interface CulturalEventsReport {
 }
 
 export interface DailyBriefingReport {
+  renfe?: import("./providers/renfe.js").RenfeReport;
+  holidays?: Pick<import("./providers/holidays.js").HolidayReport, "nextHoliday" | "bridges">;
+  alerts?: Awaited<ReturnType<import("./providers/aemet.js").AemetProvider["getAlerts"]>>;
   date: string;
   location: string;
   electricity?: ElectricityPricesReport;

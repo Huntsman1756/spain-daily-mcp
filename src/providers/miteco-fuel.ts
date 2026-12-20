@@ -6,7 +6,7 @@ import type {
 
 const DEFAULT_MITECO_BASE_URL =
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres";
-const USER_AGENT = "spain-daily-mcp/0.2.1";
+const USER_AGENT = "spain-daily-mcp/0.3.0";
 const REQUEST_TIMEOUT_MS = 12_000;
 
 const FUEL_FIELD_MAP: Record<FuelType, string> = {
@@ -205,12 +205,21 @@ export class MitecoFuelProvider {
    * Finds the cheapest fuel stations matching the given fuel type and optional location filters.
    */
   async findCheapestFuel(options?: {
+    latitude?: number;
+    longitude?: number;
+    radiusKm?: number;
+    sortBy?: "distance" | "price";
     fuelType?: FuelType;
     province?: string;
     municipality?: string;
     postalCode?: string;
     limit?: number;
   }): Promise<FuelSearchReport> {
+    const { latitude, longitude, radiusKm, sortBy } = options ?? {};
+    if ((latitude === undefined || longitude === undefined) &&
+        (latitude !== longitude || radiusKm !== undefined || sortBy === "distance")) {
+      throw new Error("Provide both latitude and longitude for distance searches.");
+    }
     const fuelType: FuelType = options?.fuelType ?? "gasolina95";
     const provinceFilter = options?.province?.trim() || undefined;
     const municipalityFilter = options?.municipality?.trim() || undefined;
@@ -314,6 +323,17 @@ export class MitecoFuelProvider {
         entry["IDEESS"]?.trim() ||
         `${stationPostalCode || "unknown"}-${i}`;
 
+      const lat = parseCoordinate(entry["Latitud"]);
+      const lon = parseCoordinate(entry["Longitud (WGS84)"]);
+      let distanceKm: number | undefined;
+      if (latitude !== undefined && longitude !== undefined) {
+        if (lat === undefined || lon === undefined || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+        const rad = Math.PI / 180;
+        const a = Math.sin((lat - latitude) * rad / 2) ** 2 +
+          Math.cos(latitude * rad) * Math.cos(lat * rad) * Math.sin((lon - longitude) * rad / 2) ** 2;
+        distanceKm = 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
+        if (radiusKm !== undefined && distanceKm > radiusKm) continue;
+      }
       matches.push({
         id,
         brand,
@@ -322,14 +342,16 @@ export class MitecoFuelProvider {
         province: stationProvince,
         postalCode: stationPostalCode,
         schedule: entry["Horario"]?.trim() || undefined,
-        latitude: parseCoordinate(entry["Latitud"]),
-        longitude: parseCoordinate(entry["Longitud (WGS84)"]),
+        latitude: lat, longitude: lon, distanceKm,
         fuelType,
         priceEurPerLiter: price,
       });
     }
 
-    matches.sort((a, b) => a.priceEurPerLiter - b.priceEurPerLiter);
+    matches.sort((a, b) =>
+      (sortBy === "distance" ? (a.distanceKm ?? 0) - (b.distanceKm ?? 0) : 0) ||
+      a.priceEurPerLiter - b.priceEurPerLiter,
+    );
 
     const updatedAt =
       typeof payload?.Fecha === "string" && payload.Fecha.trim() !== ""
@@ -339,13 +361,15 @@ export class MitecoFuelProvider {
     return {
       fuelType,
       filters: {
+        ...(latitude !== undefined ? { radiusKm, sortBy: sortBy ?? "price" } : {}),
         ...(provinceFilter ? { province: provinceFilter } : {}),
         ...(municipalityFilter ? { municipality: municipalityFilter } : {}),
         ...(postalCodeFilter ? { postalCode: postalCodeFilter } : {}),
       },
       ...(updatedAt ? { updatedAt } : {}),
       totalMatches: matches.length,
-      stations: matches.slice(0, limit),
+      stations: matches.slice(0, limit).map(station => station.distanceKm === undefined
+        ? station : { ...station, distanceKm: Number(station.distanceKm.toFixed(3)) }),
       source: {
         provider: "miteco-fuel",
         attribution:
