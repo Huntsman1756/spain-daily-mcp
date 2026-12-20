@@ -7,9 +7,9 @@ description: Look up hourly electricity prices, fuel stations, traffic, weather,
 
 ## Setup
 
-From the repository root with Node.js 20 or later, run `npm ci` and `npm run build`. Register `node` with the absolute path to `dist/index.js` as its argument over stdio. Preserve existing client settings. Check that `tools/list` includes `get_daily_briefing`.
+With Node.js 20 or later, configure MCP over stdio using `"command": "npx"` and `"args": ["-y", "spain-daily-mcp"]`. Preserve existing client settings. Check that `tools/list` includes `get_daily_briefing`. (For local source development, clone the repository, run `npm install && npm run build`, and invoke `node dist/index.js`.)
 
-With terminal access only, run `node dist/index.js tools` to inspect input schemas. Run `node dist/index.js call get_daily_briefing -` with `{"location":"Madrid","province":"Madrid","fuel_type":"gasoleoA"}` on stdin. Check `isError` before using `structuredContent`.
+With terminal access only, run `npx -y spain-daily-mcp tools` to inspect input schemas. Run `npx -y spain-daily-mcp call get_daily_briefing -` with `{"location":"Madrid","province":"Madrid","fuel_type":"gasoleoA"}` on stdin. Check `isError` before using `structuredContent`.
 
 ## Answering questions
 

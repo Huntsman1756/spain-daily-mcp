@@ -2,6 +2,9 @@
 
 > Look up hourly electricity prices, fuel stations, traffic, weather, air quality and pollen in Spain. Explore free events in Madrid.
 
+Run over stdio or CLI with `npx -y spain-daily-mcp` (Node.js 20 or later; use `npx -y spain-daily-mcp tools` to inspect tool schemas).
+
 - [Setup and tool reference](README.md)
 - [Agent instructions](SKILL.md)
 - [Automation examples](examples/automations.md)
+- [npm package](https://www.npmjs.com/package/spain-daily-mcp)

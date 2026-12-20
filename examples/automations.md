@@ -2,10 +2,16 @@
 
 > On weekdays at 8 am Madrid time, check electricity prices, traffic on the A-2 and diesel prices in Alcalá de Henares.
 
-Use the client's scheduler with `Europe/Madrid`. On each run, call `get_daily_briefing`.
+Use the client's scheduler with `Europe/Madrid` (configured with `npx -y spain-daily-mcp`). On each run, call `get_daily_briefing`.
 
 ```json
 {"location":"Alcalá de Henares","province":"Madrid","road":"A-2","fuel_type":"gasoleoA"}
+```
+
+From a terminal or cron script without an MCP client, invoke the CLI directly:
+
+```bash
+echo '{"location":"Alcalá de Henares","province":"Madrid","road":"A-2","fuel_type":"gasoleoA"}' | npx -y spain-daily-mcp call get_daily_briefing -
 ```
 
 Report the cheapest PVPC window, road incidents and fuel prices. Flag missing sources.

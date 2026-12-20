@@ -1,14 +1,14 @@
 # spain-daily-mcp
 
+[![npm](https://img.shields.io/npm/v/spain-daily-mcp.svg)](https://www.npmjs.com/package/spain-daily-mcp)
 [![CI](https://github.com/Huntsman1756/spain-daily-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Huntsman1756/spain-daily-mcp/actions/workflows/ci.yml)
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](https://nodejs.org/)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6e40c9.svg)](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
 Look up hourly electricity prices, fuel stations, traffic, weather, air quality and pollen in Spain. Explore free events in Madrid.
 
-[Quick start](#quick-start) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
+[Quick start](#quick-start) · [npm package](https://www.npmjs.com/package/spain-daily-mcp) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
 ## Connect your agent
 
@@ -16,7 +16,7 @@ Use a municipality instead of a street address. Weather requests send the locati
 
 Give an agent with terminal access and permission to configure your MCP client this prompt.
 
-> Install https://github.com/Huntsman1756/spain-daily-mcp using the repository’s SKILL.md. Keep existing servers, verify the tool list and answer this question. When is electricity cheapest today in Madrid?
+> Configure `spain-daily-mcp` over stdio using `npx -y spain-daily-mcp` (requires Node.js 20 or later; see `SKILL.md`). Keep existing servers, verify the tool list and answer this question. When is electricity cheapest today in Madrid?
 
 > **Independence Notice:** `spain-daily-mcp` is an independent, community-maintained, open-source, read-only project. It has **no official affiliation, sponsorship, or endorsement** with Red Eléctrica de España (REE), Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Dirección General de Tráfico (DGT), Ayuntamiento de Madrid, or Open-Meteo.
 
@@ -53,45 +53,31 @@ Give an agent with terminal access and permission to configure your MCP client t
 
 ## Quick Start
 
-### 1. Install and Build
+Run the MCP server directly over `stdio` (the default transport for desktop clients and CLI agents) with zero manual installation:
 
 ```bash
-git clone https://github.com/Huntsman1756/spain-daily-mcp.git
-cd spain-daily-mcp
-npm ci
-npm run build
+npx -y spain-daily-mcp
 ```
 
 ### Terminal access without an MCP client
 
 ```bash
-node dist/index.js tools
-echo '{"location":"Madrid","province":"Madrid","fuel_type":"gasoleoA"}' | node dist/index.js call get_daily_briefing -
+npx -y spain-daily-mcp tools
+echo '{"location":"Madrid","province":"Madrid","fuel_type":"gasoleoA"}' | npx -y spain-daily-mcp call get_daily_briefing -
 ```
 
-The CLI prints JSON. Pass an object as the last argument or use `-` to read UTF-8 JSON from stdin. Errors return a nonzero exit code. To test a local package, run `npm pack` and then `npx --yes --package="/path/to/package.tgz" spain-daily-mcp tools`.
+The CLI prints JSON. Pass an object as the last argument or use `-` to read UTF-8 JSON from stdin. Errors return a nonzero exit code.
 
 For browser clients, set `SPAIN_MCP_ALLOWED_ORIGIN` to the exact origin, such as `https://agent.example`, without a trailing slash. Clients without an Origin header need no origin setting.
 
-
-### 2. Local Mode (`stdio`)
-
-`stdio` is the default transport for local desktop clients and CLI agents:
-
-```bash
-npm start
-# or directly:
-node /path/to/spain-daily-mcp/dist/index.js
-```
-
-### 3. Remote Mode (Stateless Streamable HTTP)
+### Remote Mode (Stateless Streamable HTTP)
 
 Start the HTTP server (defaults to `127.0.0.1:3000/mcp`):
 
 ```bash
-npm run start:http
+npx -y spain-daily-mcp --transport http
 # or with custom host/port/auth:
-node dist/index.js --transport http --host 0.0.0.0 --port 3000 --path /mcp --auth-token "your-secret-token"
+npx -y spain-daily-mcp --transport http --host 0.0.0.0 --port 3000 --path /mcp --auth-token "your-secret-token"
 ```
 
 Or via environment variables:
@@ -102,7 +88,7 @@ SPAIN_MCP_HOST=0.0.0.0 \
 SPAIN_MCP_PORT=3000 \
 SPAIN_MCP_HTTP_PATH=/mcp \
 SPAIN_MCP_AUTH_TOKEN=your-secret-token \
-npm start
+npx -y spain-daily-mcp
 ```
 
 #### Endpoints in HTTP Mode
@@ -114,7 +100,7 @@ npm start
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [
@@ -127,11 +113,22 @@ npm start
 }
 ```
 
+### For Developers (From Source)
+
+If you want to contribute or run a local checkout instead of `npx`:
+
+```bash
+git clone https://github.com/Huntsman1756/spain-daily-mcp.git
+cd spain-daily-mcp
+npm install
+npm run build
+```
+
+Then run locally with `npm start`, `npm run start:http`, or `node dist/index.js tools`.
+
 ---
 
 ## Client Configuration Examples
-
-Replace `/path/to/spain-daily-mcp/dist/index.js` with the path to your built installation.
 
 ### Claude Desktop
 
@@ -141,8 +138,8 @@ Add to your `claude_desktop_config.json`:
 {
   "mcpServers": {
     "spain-daily": {
-      "command": "node",
-      "args": ["/path/to/spain-daily-mcp/dist/index.js"],
+      "command": "npx",
+      "args": ["-y", "spain-daily-mcp"],
       "env": {
         "SPAIN_MCP_TIMEZONE": "Europe/Madrid"
       }
@@ -159,8 +156,8 @@ Add to `.cursor/mcp.json` or `.vscode/mcp.json`:
 {
   "mcpServers": {
     "spain-daily": {
-      "command": "node",
-      "args": ["/path/to/spain-daily-mcp/dist/index.js"]
+      "command": "npx",
+      "args": ["-y", "spain-daily-mcp"]
     }
   }
 }
@@ -196,8 +193,8 @@ Deploy `spain-daily-mcp` in `--transport http` mode behind HTTPS, set `SPAIN_MCP
 {
   "name": "spain-daily",
   "transport": "stdio",
-  "command": "node",
-  "args": ["/path/to/spain-daily-mcp/dist/index.js"],
+  "command": "npx",
+  "args": ["-y", "spain-daily-mcp"],
   "env": {
     "SPAIN_MCP_TIMEZONE": "Europe/Madrid"
   }

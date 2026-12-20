@@ -34,7 +34,7 @@ textarea{width:100%;font:inherit;padding:12px}
 <body><main>
 <header><span>MCP SERVER CATALOG</span><a href="https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro">Protocol 2026-07-28 ↗</a></header>
 <h1>What do you want to check?</h1>
-<p>Copy a setup prompt for your agent or install a server from GitHub. Both require Node.js 20 or later and internet access.</p>
+<p>Copy a setup prompt for your agent or run a server directly with <code>npx</code>. Both require Node.js 20 or later and internet access.</p>
 <section>
 <article data-name="spain-daily-mcp">
 <svg viewBox="0 0 500 142" aria-hidden="true">
@@ -71,15 +71,33 @@ textarea{width:100%;font:inherit;padding:12px}
 <script>
 for (const card of document.querySelectorAll("article")) {
   const {name} = card.dataset;
-  const url = "https://github.com/Huntsman1756/" + name;
-  const command = "git clone " + url + ".git\ncd " + name + "\nnpm ci\nnpm run build\nnode dist/index.js tools";
-  const message = "Install " + url + " with Node.js 20 or later. Run npm ci and npm run build. Configure MCP over stdio with node and the absolute path to dist/index.js. Preserve existing servers, verify tools/list and answer in my language. " + card.querySelector(".question").textContent;
+  const serverKey = name.replace(/-mcp$/, "");
+  const repoUrl = "https://github.com/Huntsman1756/" + name;
+  const npmUrl = "https://www.npmjs.com/package/" + name;
+  const npxCmd = "npx -y " + name;
+  const mcpConfig = JSON.stringify({
+    mcpServers: {
+      [serverKey]: {
+        command: "npx",
+        args: ["-y", name]
+      }
+    }
+  }, null, 2);
+  const snippet = "# Run MCP server (stdio) or inspect CLI tools\n" + npxCmd + "\n" + npxCmd + " tools\n\n# MCP client config (mcpServers)\n" + mcpConfig;
+  const message = "Configure " + name + " over stdio with Node.js 20 or later using \"command\": \"npx\" and \"args\": [\"-y\", \"" + name + "\"]. Preserve existing servers, verify tools/list and answer in my language. " + card.querySelector(".question").textContent;
   const body = card.querySelector(".body");
   const actions = document.createElement("div");
   actions.className = "actions";
-  const link = document.createElement("a");
-  link.href = url;
-  link.textContent = "Repository ↗";
+  const links = document.createElement("span");
+  links.style.display = "flex";
+  links.style.gap = "12px";
+  const npmLink = document.createElement("a");
+  npmLink.href = npmUrl;
+  npmLink.textContent = "npm ↗";
+  const repoLink = document.createElement("a");
+  repoLink.href = repoUrl;
+  repoLink.textContent = "GitHub ↗";
+  links.append(npmLink, repoLink);
   const button = document.createElement("button");
   button.textContent = "Copy setup prompt";
   button.onclick = async () => {
@@ -96,12 +114,12 @@ for (const card of document.querySelectorAll("article")) {
       area.select();
     }
   };
-  actions.append(button, link);
+  actions.append(button, links);
   const details = document.createElement("details");
   const title = document.createElement("summary");
-  title.textContent = "Install from GitHub";
+  title.textContent = "Run with npx & MCP config";
   const code = document.createElement("pre");
-  code.textContent = command;
+  code.textContent = snippet;
   details.append(title, code);
   body.append(actions, details);
 }
