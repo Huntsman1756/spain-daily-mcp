@@ -6,44 +6,17 @@
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](https://nodejs.org/)
 [![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-6e40c9.svg)](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
-Consulta el tiempo, el precio de la luz, las gasolineras, el tráfico y la agenda cultural de Madrid.
+Look up hourly electricity prices, fuel stations, traffic, weather, air quality and pollen in Spain. Explore free events in Madrid.
 
-> Cada mañana a las 8, resume el tiempo en Alcalá de Henares, las incidencias de la A-2 en Madrid, las horas de luz más baratas y el precio del diésel.
+[Quick start](#quick-start) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
-[Catálogo de servidores MCP](https://huntsman1756.github.io/spain-daily-mcp/)
+## Connect your agent
 
-### Conecta tu agente
+Use a municipality instead of a street address. Weather requests send the location to Open-Meteo. Source links may contain location queries or coordinates.
 
-Copia este mensaje en un agente con acceso a la terminal y a la configuración MCP de tu equipo.
+Give an agent with terminal access and permission to configure your MCP client this prompt.
 
-> Instala https://github.com/Huntsman1756/spain-daily-mcp siguiendo su [guía para agentes](SKILL.md). Compila con Node.js 20 o superior, registra el servidor local por stdio sin modificar los demás servidores y verifica las herramientas disponibles.
-
-Los avisos recurrentes dependen del programador del agente. Consulta los [ejemplos de automatización](examples/automations.md) y el [índice de documentación](llms.txt).
-
-<details>
-<summary>Uso desde terminal sin cliente MCP</summary>
-
-```bash
-git clone https://github.com/Huntsman1756/spain-daily-mcp.git
-cd spain-daily-mcp
-npm ci
-npm run build
-node dist/index.js tools
-echo '{"location":"Alcalá de Henares","province":"Madrid","fuel_type":"gasoleoA"}' | node dist/index.js call get_daily_briefing -
-```
-
-En PowerShell usa `'{"location":"Alcalá de Henares","province":"Madrid","fuel_type":"gasoleoA"}' | node dist/index.js call get_daily_briefing -` con entrada UTF-8. También puedes pasar el objeto JSON como argumento en lugar de `-`. La salida incluye el resultado MCP en JSON. Un error de validación o ejecución devuelve un código de salida distinto de cero.
-
-</details>
-
-### Paquete local y conexión HTTP
-
-Con Node.js 20 o superior, ejecuta `npm ci` y `npm pack` desde el repositorio. El segundo comando compila el servidor y genera un archivo `.tgz`. Usa su ruta absoluta con `npx --yes --package="/ruta/al/paquete.tgz" spain-daily-mcp tools` para comprobar la instalación. Para iniciar MCP por stdio omite `tools`. No necesitas publicar en npm.
-
-Se usa [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) con `server/discover` y peticiones independientes. En [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), los clientes web que envían `Origin` requieren configurar `SPAIN_MCP_ALLOWED_ORIGIN` con el origen exacto del cliente, por ejemplo `https://agente.example` sin barra final. Los clientes sin `Origin` siguen funcionando. Para acceso remoto configura también HTTPS y autenticación.
-
-
-An open-source, read-only **Model Context Protocol (MCP)** server for official Spanish daily public data: hourly PVPC electricity prices, cheapest fuel stations, live road traffic incidents, weather, air quality, pollen, and municipal cultural events.
+> Install https://github.com/Huntsman1756/spain-daily-mcp using the repository’s SKILL.md. Keep existing servers, verify the tool list and answer this question. When is electricity cheapest today in Madrid?
 
 > **Independence Notice:** `spain-daily-mcp` is an independent, community-maintained, open-source, read-only project. It has **no official affiliation, sponsorship, or endorsement** with Red Eléctrica de España (REE), Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Dirección General de Tráfico (DGT), Ayuntamiento de Madrid, or Open-Meteo.
 
@@ -85,9 +58,21 @@ An open-source, read-only **Model Context Protocol (MCP)** server for official S
 ```bash
 git clone https://github.com/Huntsman1756/spain-daily-mcp.git
 cd spain-daily-mcp
-npm install
+npm ci
 npm run build
 ```
+
+### Terminal access without an MCP client
+
+```bash
+node dist/index.js tools
+echo '{"location":"Madrid","province":"Madrid","fuel_type":"gasoleoA"}' | node dist/index.js call get_daily_briefing -
+```
+
+The CLI prints JSON. Pass an object as the last argument or use `-` to read UTF-8 JSON from stdin. Errors return a nonzero exit code. To test a local package, run `npm pack` and then `npx --yes --package="/path/to/package.tgz" spain-daily-mcp tools`.
+
+For browser clients, set `SPAIN_MCP_ALLOWED_ORIGIN` to the exact origin, such as `https://agent.example`, without a trailing slash. Clients without an Origin header need no origin setting.
+
 
 ### 2. Local Mode (`stdio`)
 
@@ -146,7 +131,7 @@ npm start
 
 ## Client Configuration Examples
 
-Replace `/path/to/spain-daily-mcp/dist/index.js` with the path to your built installation (or use `npx -y spain-daily-mcp` once published).
+Replace `/path/to/spain-daily-mcp/dist/index.js` with the path to your built installation.
 
 ### Claude Desktop
 

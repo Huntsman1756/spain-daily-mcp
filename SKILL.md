@@ -1,21 +1,21 @@
 ---
 name: spain-daily-mcp
-description: Consulta el tiempo, el precio de la luz, las gasolineras, el tráfico y la agenda cultural de Madrid.
+description: Look up hourly electricity prices, fuel stations, traffic, weather, air quality and pollen in Spain. Explore free events in Madrid.
 ---
 
 # Spain Daily MCP
 
-Conserva las preferencias en el agente solo cuando el usuario lo solicite. Pregunta por municipio y provincia si faltan para una consulta local. Evita pedir la dirección exacta.
+## Setup
 
-- Para un resumen de hoy llama a `get_daily_briefing` con `location`, `province` y, si procede, `road` y `fuel_type`. Madrid es el valor predeterminado. Solo Madrid capital incluye agenda municipal gratuita.
-- Para una pregunta concreta usa la herramienta específica. En `find_cheapest_fuel` puedes acotar por `postal_code`. El orden refleja precio, no distancia.
-- Respeta la fecha, las unidades y las fuentes de la respuesta. Comunica los avisos de cobertura y los fallos parciales. Si faltan datos, evita inferir que no hay incidencias.
-- Programa avisos únicamente si el agente dispone de programador y el usuario los ha pedido. Consulta de nuevo los datos en cada ejecución.
+From the repository root with Node.js 20 or later, run `npm ci` and `npm run build`. Register `node` with the absolute path to `dist/index.js` as its argument over stdio. Preserve existing client settings. Check that `tools/list` includes `get_daily_briefing`.
 
-## Instalación
+With terminal access only, run `node dist/index.js tools` to inspect input schemas. Run `node dist/index.js call get_daily_briefing -` with `{"location":"Madrid","province":"Madrid","fuel_type":"gasoleoA"}` on stdin. Check `isError` before using `structuredContent`.
 
-Desde el repositorio con Node.js 20 o posterior, ejecuta `npm ci` y `npm run build`. Registra `node` con la ruta absoluta de `dist/index.js` como argumento en el cliente MCP por stdio. Conserva los demás servidores. Para HTTP consulta el [README](README.md).
+## Answering questions
 
-## Verificación y uso por terminal
+- For a daily summary, use `get_daily_briefing` with a municipality in `location`. Madrid is the default. Provide `province` or `road` for traffic and optionally `fuel_type` for local fuel prices.
+- Use individual tools for specific questions. Fuel results are sorted by price. Only Madrid city has municipal event coverage.
+- Preserve dates, units and sources. Report warnings and missing data. A failed traffic query does not mean roads are clear.
+- Ask for the least precise location needed. A municipality usually suffices. Location queries go to external providers.
 
-Comprueba que `node dist/index.js tools` incluye `get_daily_briefing` y verifica la misma herramienta en el cliente tras recargarlo. Sin cliente MCP, ejecuta `node dist/index.js call get_daily_briefing -` y envía `{"location":"Alcalá de Henares","province":"Madrid","fuel_type":"gasoleoA"}` por la entrada estándar. Lee `structuredContent` cuando está disponible y comprueba `isError`.
+Reply in the user's language. Schedule recurring checks only when requested and supported by the client. The server is read-only.

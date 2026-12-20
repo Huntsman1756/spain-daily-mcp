@@ -295,7 +295,7 @@ export class SpainDailyService {
 
     const warnings: string[] = [];
     if (!includeTraffic) {
-      warnings.push("Para consultar el tráfico indica la provincia o la carretera.");
+      warnings.push("Specify a province or road to include traffic.");
     }
     const sources: SourceAttribution[] = [];
 
