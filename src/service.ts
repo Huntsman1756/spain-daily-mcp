@@ -1,3 +1,6 @@
+import { AemetProvider } from "./providers/aemet.js";
+import { HolidayProvider } from "./providers/holidays.js";
+import { RenfeProvider, type RenfeOptions } from "./providers/renfe.js";
 import { TtlCache } from "./cache.js";
 import type { AppConfig } from "./config.js";
 import { DgtTrafficProvider } from "./providers/dgt-traffic.js";
@@ -22,6 +25,8 @@ const ENABLED_MODULES = [
   "dgt-traffic",
   "open-meteo",
   "madrid-culture",
+  "renfe",
+  "nager-date",
 ] as const;
 
 export interface ServiceCulturalEventsOptions {
@@ -34,7 +39,22 @@ export interface ServiceCulturalEventsOptions {
   limit?: number;
 }
 
+export const BRIEFING_MODULES = [
+  "electricity",
+  "weather",
+  "traffic",
+  "culture",
+  "fuel",
+  "renfe",
+  "holidays",
+  "alerts",
+] as const;
+
 export interface DailyBriefingOptions {
+  modules?: (typeof BRIEFING_MODULES)[number][];
+  renfe?: RenfeOptions;
+  region?: string;
+  area?: string;
   location?: string;
   province?: string;
   road?: string;
@@ -54,7 +74,10 @@ function getTodayDate(timezone: string): string {
   }
 }
 
-function buildCacheKey(prefix: string, params: Record<string, unknown>): string {
+function buildCacheKey(
+  prefix: string,
+  params: Record<string, unknown>,
+): string {
   const entries = Object.entries(params)
     .filter(([, value]) => value !== undefined && value !== "")
     .sort(([a], [b]) => a.localeCompare(b));
@@ -77,6 +100,9 @@ function formatRejectionWarning(moduleName: string, reason: unknown): string {
 }
 
 export class SpainDailyService {
+  readonly renfe: RenfeProvider;
+  readonly holidays: HolidayProvider;
+  readonly aemet: AemetProvider;
   private readonly config: AppConfig;
   private readonly cache: TtlCache;
   private readonly electricity: ReeElectricityProvider;
@@ -88,6 +114,9 @@ export class SpainDailyService {
   constructor(config: AppConfig, cache?: TtlCache, fetchFn?: typeof fetch) {
     this.config = config;
     this.cache = cache ?? new TtlCache(config.cache.maxEntries);
+    this.renfe = new RenfeProvider(this.cache, fetchFn);
+    this.holidays = new HolidayProvider(this.cache, fetchFn);
+    this.aemet = new AemetProvider(this.cache, config.aemetApiKey, fetchFn);
     this.electricity = new ReeElectricityProvider({
       baseUrl: config.endpoints.reePvpcBaseUrl,
       fetchFn,
@@ -113,34 +142,58 @@ export class SpainDailyService {
   }
 
   getEnabledModules(): string[] {
-    return [...ENABLED_MODULES];
+    return [...ENABLED_MODULES, ...(this.config.aemetApiKey ? ["aemet"] : [])];
+  }
+
+  today() {
+    return getTodayDate(this.config.defaultTimezone);
   }
 
   async getElectricityPrices(options?: {
     date?: string;
     geo?: string;
+    durationHours?: number;
+    consumptionKwh?: number;
   }): Promise<ElectricityPricesReport> {
     const resolvedDate =
       options?.date?.trim() || getTodayDate(this.config.defaultTimezone);
     const key = buildCacheKey("electricity", {
+      ...options,
       date: resolvedDate,
       geo: options?.geo?.trim(),
     });
     const { value } = await this.cache.getOrSet(
       key,
       this.config.cache.energyTtlSeconds,
-      () => this.electricity.getElectricityPrices(options),
+      () =>
+        this.electricity.getElectricityPrices({
+          ...options,
+          date: resolvedDate,
+        }),
     );
     return value;
   }
 
   async findCheapestFuel(options?: {
+    latitude?: number;
+    longitude?: number;
+    radiusKm?: number;
+    sortBy?: "distance" | "price";
     fuelType?: FuelType;
     province?: string;
     municipality?: string;
     postalCode?: string;
     limit?: number;
   }): Promise<FuelSearchReport> {
+    // Never use a user's precise coordinates as a shared cache key.
+    if (
+      options?.latitude !== undefined ||
+      options?.longitude !== undefined ||
+      options?.radiusKm !== undefined ||
+      options?.sortBy === "distance"
+    ) {
+      return this.fuel.findCheapestFuel(options);
+    }
     const key = buildCacheKey("fuel", {
       fuelType: options?.fuelType,
       province: options?.province?.trim(),
@@ -263,103 +316,118 @@ export class SpainDailyService {
     const road = options.road?.trim();
     const province = options.province?.trim();
 
-    const includeCulture = isMadridCity(location);
-    const trafficProvince = province || (includeCulture ? "Madrid" : undefined);
-    const includeTraffic = Boolean(road || trafficProvince);
-
-    const [electricityResult, weatherResult, trafficResult, cultureResult, fuelResult] =
-      await Promise.allSettled([
-        this.getElectricityPrices({ date }),
-        this.getWeatherAndAirQuality({ location }),
-        includeTraffic
-          ? this.getTrafficIncidents({ road, province: trafficProvince, limit: 5 })
-          : Promise.resolve(undefined),
-        includeCulture
-          ? this.searchCulturalEvents({
+    const madrid = isMadridCity(location);
+    const trafficProvince = province || (madrid ? "Madrid" : undefined);
+    const selected = (
+      name: (typeof BRIEFING_MODULES)[number],
+      defaultOn = true,
+    ) => (options.modules ? options.modules.includes(name) : defaultOn);
+    const report: DailyBriefingReport = {
+      date,
+      location,
+      warnings: [],
+      sources: [],
+    };
+    const tasks: Promise<void>[] = [];
+    function add<
+      T extends {
+        source?: SourceAttribution;
+        sources?: SourceAttribution[];
+        warnings?: string[];
+      },
+    >(label: string, load: () => Promise<T>, apply: (data: T) => void) {
+      tasks.push(
+        load()
+          .then((data) => {
+            apply(data);
+            if (data.source) report.sources.push(data.source);
+            if (data.sources) report.sources.push(...data.sources);
+            if (data.warnings) report.warnings.push(...data.warnings);
+          })
+          .catch((error) => {
+            report.warnings.push(formatRejectionWarning(label, error));
+          }),
+      );
+    }
+    if (selected("electricity"))
+      add(
+        "Electricity (REE PVPC)",
+        () => this.getElectricityPrices({ date }),
+        (data) => (report.electricity = data),
+      );
+    if (selected("weather"))
+      add(
+        "Weather & air quality (Open-Meteo)",
+        () => this.getWeatherAndAirQuality({ location }),
+        (data) => (report.weatherAir = data),
+      );
+    if (selected("traffic")) {
+      if (road || trafficProvince)
+        add(
+          "Traffic (DGT DATEX II)",
+          () =>
+            this.getTrafficIncidents({
+              road,
+              province: trafficProvince,
+              limit: 5,
+            }),
+          (data) => (report.traffic = data),
+        );
+      else
+        report.warnings.push("Specify a province or road to include traffic.");
+    }
+    if (selected("culture", madrid)) {
+      if (madrid)
+        add(
+          "Culture (Madrid Open Data)",
+          () =>
+            this.searchCulturalEvents({
               city: "Madrid",
               freeOnly: true,
               fromDate: date,
               toDate: date,
               limit: 5,
-            })
-          : Promise.resolve(undefined),
-        options.fuelType
-          ? this.findCheapestFuel({
-              municipality: location,
-              province,
-              fuelType: options.fuelType,
-              limit: 5,
-            })
-          : Promise.resolve(undefined),
-      ]);
-
-    const warnings: string[] = [];
-    if (!includeTraffic) {
-      warnings.push("Specify a province or road to include traffic.");
+            }),
+          (data) => (report.culture = data),
+        );
+      else
+        report.warnings.push("The cultural calendar covers Madrid city only.");
     }
-    const sources: SourceAttribution[] = [];
-
-    let electricity: ElectricityPricesReport | undefined;
-    if (electricityResult.status === "fulfilled") {
-      electricity = electricityResult.value;
-      sources.push(electricity.source);
-    } else {
-      warnings.push(
-        formatRejectionWarning("Electricity (REE PVPC)", electricityResult.reason),
+    if (selected("fuel", Boolean(options.fuelType)))
+      add(
+        "Fuel (MITECO)",
+        () =>
+          this.findCheapestFuel({
+            municipality: location,
+            province,
+            fuelType: options.fuelType,
+            limit: 5,
+          }),
+        (data) => (report.fuel = data),
       );
-    }
-
-    let weatherAir: WeatherAirReport | undefined;
-    if (weatherResult.status === "fulfilled") {
-      weatherAir = weatherResult.value;
-      sources.push(...weatherAir.sources);
-      warnings.push(...weatherAir.warnings);
-    } else {
-      warnings.push(
-        formatRejectionWarning("Weather & air quality (Open-Meteo)", weatherResult.reason),
+    if (selected("renfe", Boolean(options.renfe)))
+      add(
+        "Renfe",
+        () => this.renfe.getAlerts({ ...options.renfe, limit: 5 }),
+        (data) => (report.renfe = data),
       );
-    }
-
-    let traffic: TrafficIncidentsReport | undefined;
-    if (trafficResult.status === "fulfilled") {
-      traffic = trafficResult.value;
-      if (traffic) sources.push(traffic.source);
-    } else {
-      warnings.push(
-        formatRejectionWarning("Traffic (DGT DATEX II)", trafficResult.reason),
+    if (selected("holidays", Boolean(options.region)))
+      add(
+        "Public holidays",
+        () => this.holidays.getHolidays({ date, region: options.region }),
+        (data) =>
+          (report.holidays = {
+            nextHoliday: data.nextHoliday,
+            bridges: data.bridges.slice(0, 3),
+          }),
       );
-    }
-
-    let culture: CulturalEventsReport | undefined;
-    if (cultureResult.status === "fulfilled") {
-      if (cultureResult.value !== undefined) {
-        culture = cultureResult.value;
-        sources.push(culture.source);
-      }
-    } else {
-      warnings.push(
-        formatRejectionWarning("Culture (Madrid Open Data)", cultureResult.reason),
+    if (selected("alerts", Boolean(options.area)))
+      add(
+        "AEMET",
+        () => this.aemet.getAlerts(options.area ?? "esp", 5),
+        (data) => (report.alerts = data),
       );
-    }
-
-    let fuel: FuelSearchReport | undefined;
-    if (fuelResult.status === "fulfilled" && fuelResult.value !== undefined) {
-      fuel = fuelResult.value;
-      sources.push(fuel.source);
-    } else if (fuelResult.status === "rejected") {
-      warnings.push(formatRejectionWarning("Fuel (MITECO)", fuelResult.reason));
-    }
-
-    return {
-      date,
-      location,
-      ...(electricity ? { electricity } : {}),
-      ...(weatherAir ? { weatherAir } : {}),
-      ...(traffic ? { traffic } : {}),
-      ...(culture ? { culture } : {}),
-      ...(fuel ? { fuel } : {}),
-      warnings,
-      sources,
-    };
+    await Promise.all(tasks);
+    return report;
   }
 }

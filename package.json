@@ -1,6 +1,6 @@
 {
   "name": "spain-daily-mcp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Open-source, read-only Model Context Protocol (MCP) server for official Spanish daily public data: electricity prices (REE PVPC), fuel stations (MITECO), live road traffic (DGT DATEX II), weather/air quality/pollen (Open-Meteo), and municipal cultural events.",
   "license": "MIT",
   "repository": {
@@ -57,10 +57,15 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/node": "^2.1.3",
     "@modelcontextprotocol/server": "^2.6.0",
+    "csv-parse": "^7.0.3",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4",
+    "tar-stream": "^3.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "@types/tar-stream": "^3.1.5",
     "typescript": "^5.8.3"
   }
 }

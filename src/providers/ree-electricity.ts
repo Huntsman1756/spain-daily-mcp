@@ -5,7 +5,7 @@ import type {
 
 const DEFAULT_REE_PVPC_BASE_URL =
   "https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real";
-const USER_AGENT = "spain-daily-mcp/0.2.1";
+const USER_AGENT = "spain-daily-mcp/0.3.0";
 const REQUEST_TIMEOUT_MS = 10_000;
 
 interface ReeValueItem {
@@ -103,6 +103,8 @@ export class ReeElectricityProvider {
    * Fetches hourly PVPC electricity prices for a given date (defaults to today in Europe/Madrid).
    */
   async getElectricityPrices(options?: {
+    durationHours?: number;
+    consumptionKwh?: number;
     date?: string;
     geo?: string;
   }): Promise<ElectricityPricesReport> {
@@ -171,7 +173,7 @@ export class ReeElectricityProvider {
       });
     }
 
-    hourly.sort((a, b) => a.hour - b.hour);
+    hourly.sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));
 
     let averageEurKwh = 0;
     let cheapestHour: HourlyElectricityPrice | null = null;
@@ -195,28 +197,20 @@ export class ReeElectricityProvider {
 
       averageEurKwh = Number((sum / hourly.length).toFixed(4));
 
-      for (let i = 0; i < hourly.length - 1; i++) {
-        const first = hourly[i];
-        const second = hourly[i + 1];
-        if (second.hour !== first.hour + 1) {
-          continue;
-        }
-
-        const windowAvg = Number(
-          ((first.priceEurKwh + second.priceEurKwh) / 2).toFixed(4),
-        );
-        if (
-          best2HourWindow === null ||
-          windowAvg < best2HourWindow.averageEurKwh
-        ) {
-          best2HourWindow = {
-            startHour: first.hour,
-            endHour: second.hour + 1,
-            averageEurKwh: windowAvg,
-          };
-        }
+      const best = cheapestWindow(hourly, 2);
+      if (best) {
+        best2HourWindow = {
+          startHour: best.startHour,
+          endHour: best.endHour,
+          averageEurKwh: best.averageEurKwh,
+        };
       }
     }
+
+    const duration = options?.durationHours ?? 2;
+    const window = options?.durationHours !== undefined || options?.consumptionKwh !== undefined
+      ? cheapestWindow(hourly, duration, options.consumptionKwh)
+      : undefined;
 
     return {
       date,
@@ -227,6 +221,7 @@ export class ReeElectricityProvider {
       cheapestHour,
       mostExpensiveHour,
       best2HourWindow,
+      ...(window !== undefined ? { requestedWindow: window } : {}),
       source: {
         provider: "ree-pvpc",
         attribution:
@@ -236,4 +231,33 @@ export class ReeElectricityProvider {
       },
     };
   }
+}
+
+// Compare instants so repeated and skipped local hours on DST days are handled correctly.
+export function cheapestWindow(hourly: HourlyElectricityPrice[], durationHours: number, consumptionKwh?: number) {
+  let index = -1;
+  let min = Infinity;
+  for (let i = 0; i + durationHours <= hourly.length; i++) {
+    const slots = hourly.slice(i, i + durationHours);
+    if (!slots.every((slot, j) =>
+      Date.parse(slot.datetime) === Date.parse(slots[0].datetime) + j * 3600000
+    )) continue;
+    const sum = slots.reduce((total, slot) => total + slot.priceEurMwh, 0);
+    if (sum < min) {
+      min = sum;
+      index = i;
+    }
+  }
+  if (index < 0) return null;
+  const first = hourly[index];
+  const last = hourly[index + durationHours - 1];
+  const average = min / durationHours / 1000;
+  return {
+    durationHours, start: first.datetime, lastHourStart: last.datetime,
+    startHour: first.hour, endHour: last.hour + 1,
+    averageEurKwh: Number(average.toFixed(4)),
+    ...(consumptionKwh !== undefined
+      ? { estimatedCostEur: Number((average * consumptionKwh).toFixed(4)) }
+      : {}),
+  };
 }

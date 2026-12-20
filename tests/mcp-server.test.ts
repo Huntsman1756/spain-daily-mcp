@@ -232,7 +232,7 @@ function buildDiscoverRequestInit(token?: string): RequestInit {
 }
 
 describe("MCP Server (InMemoryTransport)", () => {
-  it("lists all 6 read-only tools and executes tool calls returning Markdown + structuredContent", async () => {
+  it("lists all 9 read-only tools and executes tool calls returning Markdown + structuredContent", async () => {
     const config = loadConfig();
     const service = new SpainDailyService(config, undefined, createMockFetch());
     const mcpServer = createMcpServer(service);
@@ -255,9 +255,12 @@ describe("MCP Server (InMemoryTransport)", () => {
         "get_weather_and_air_quality",
         "search_cultural_events",
         "get_daily_briefing",
+        "get_weather_alerts",
+        "get_public_holidays",
+        "get_renfe_alerts",
       ];
 
-      assert.equal(tools.length, 6);
+      assert.equal(tools.length, 9);
       assert.deepEqual(
         tools.map((t) => t.name).sort(),
         [...expectedToolNames].sort(),
@@ -379,7 +382,7 @@ describe("Streamable HTTP transport", () => {
       const healthBody = (await healthRes.json()) as Record<string, unknown>;
       assert.equal(healthBody.status, "ok");
       assert.equal(healthBody.name, "spain-daily-mcp");
-      assert.equal(healthBody.version, "0.2.1");
+      assert.equal(healthBody.version, "0.3.0");
       assert.equal(healthBody.authEnabled, false);
 
       const discoverRes = await fetch(
@@ -459,4 +462,19 @@ it("keeps the rest of the briefing when fuel is unavailable", async () => {
   assert.ok(report.electricity);
   assert.ok(report.traffic);
   assert.match(report.warnings.join(" "), /MITECO.*503/);
+});
+
+it("limits briefing requests to selected modules and preserves partial results", async () => {
+  const calls: string[] = [];
+  const mock = createMockFetch();
+  const service = new SpainDailyService(loadConfig({}, {}), undefined, async (input, init) => {
+    calls.push(String(input));
+    return mock(input, init);
+  });
+  const result = await service.getDailyBriefing({modules:["electricity","alerts"]});
+  assert.equal(calls.length, 1);
+  assert.ok(result.electricity);
+  assert.equal(result.traffic, undefined);
+  assert.equal(result.weatherAir, undefined);
+  assert.match(result.warnings.join(" "), /AEMET_API_KEY/);
 });

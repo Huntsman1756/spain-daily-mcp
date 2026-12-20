@@ -65,6 +65,7 @@ const EndpointsConfigSchema = z.object({
 });
 
 export const AppConfigSchema = z.object({
+  aemetApiKey: z.string().min(1).optional(),
   transport: TransportModeSchema.default("stdio"),
   http: HttpConfigSchema.prefault({}),
   defaultTimezone: z.string().min(1).default("Europe/Madrid"),
@@ -137,6 +138,7 @@ export function loadConfig(
   const merged = {
     ...fileConfig,
     ...stripUndefined({
+      aemetApiKey: parseOptionalString(env.AEMET_API_KEY),
       transport: overrides.transport ?? parseOptionalString(env.SPAIN_MCP_TRANSPORT),
       defaultTimezone:
         overrides.timezone ?? parseOptionalString(env.SPAIN_MCP_TIMEZONE),

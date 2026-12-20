@@ -9,7 +9,7 @@ const DEFAULT_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const DEFAULT_AIR_QUALITY_URL =
   "https://air-quality-api.open-meteo.com/v1/air-quality";
 const DEFAULT_GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search";
-const USER_AGENT = "spain-daily-mcp/0.2.1";
+const USER_AGENT = "spain-daily-mcp/0.3.0";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 const WMO_WEATHER_DESCRIPTIONS: Record<number, string> = {
