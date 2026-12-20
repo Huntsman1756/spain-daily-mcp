@@ -1,9 +1,7 @@
-# spain-daily-mcp
+# Spain Daily MCP
 
-> Read-only MCP server for Spanish public daily data.
+> Look up hourly electricity prices, fuel stations, traffic, weather, air quality and pollen in Spain. Explore free events in Madrid.
 
-- [README](README.md): install, configure, data sources, and complete tool reference.
-- [Agent skill](SKILL.md): guidance for agents using the server.
-- [Automation example](examples/automations.md): recurring briefing pattern managed by the client.
-
-Tools cover REE PVPC electricity, MITECO fuel stations, DGT traffic, Open-Meteo weather and air quality, and Madrid municipal culture events.
+- [Setup and tool reference](README.md)
+- [Agent instructions](SKILL.md)
+- [Automation examples](examples/automations.md)

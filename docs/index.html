@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="description" content="Connect AI agents to Spanish public data and sports schedules with two read-only MCP servers. Includes installation commands and example prompts.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Herramientas MCP · Huntsman1756</title>
+<title>MCP servers for Spanish public data and sports schedules</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f6f5ee;color:#192f31;font:16px/1.5 system-ui,sans-serif}
@@ -31,11 +32,11 @@ textarea{width:100%;font:inherit;padding:12px}
 </style>
 </head>
 <body><main>
-<header><span>HUNTSMAN1756 / MCP</span><a href="https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro">Protocolo 2026-07-28 ↗</a></header>
-<h1>¿Qué quieres consultar?</h1>
-<p>Elige un servidor y copia el mensaje para tu agente. Necesitará Node.js 20 o superior e Internet para instalar las dependencias y consultar datos.</p>
+<header><span>MCP SERVER CATALOG</span><a href="https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro">Protocol 2026-07-28 ↗</a></header>
+<h1>What do you want to check?</h1>
+<p>Copy a setup prompt for your agent or install a server from GitHub. Both require Node.js 20 or later and internet access.</p>
 <section>
-<article data-name="spain-daily-mcp" data-version="0.2.0">
+<article data-name="spain-daily-mcp">
 <svg viewBox="0 0 500 142" aria-hidden="true">
 <rect width="500" height="142" fill="#ffdfab"/><circle cx="340" cy="71" r="48" fill="#f36a39"/>
 <path fill="#f4b24f" d="M0 50Q130 16 226 91T500 70V142H0Z"/>
@@ -44,11 +45,11 @@ textarea{width:100%;font:inherit;padding:12px}
 <path d="M65 46q10-10 20 0q11-10 22 0M115 30q8-8 16 0q8-8 16 0" fill="none" stroke="#193b39" stroke-width="3"/>
 </svg>
 <div class="body">
-<small>ESPAÑA · 6 HERRAMIENTAS</small><h2>Spain Daily</h2>
-<p>Tiempo, aire, luz, combustible, tráfico y agenda municipal de Madrid.</p>
-<p class="question">¿A qué hora sale más barato poner la lavadora hoy?</p>
+<small>SPAIN · 6 TOOLS</small><h2>Spain Daily</h2>
+<p>Check electricity and fuel prices, traffic, weather and air quality in Spain. Find events in Madrid.</p>
+<p class="question">When is electricity cheapest today in Madrid?</p>
 </div></article>
-<article data-name="sports-schedule-mcp" data-version="0.5.0">
+<article data-name="sports-schedule-mcp">
 <svg viewBox="0 0 500 142" aria-hidden="true">
 <rect width="500" height="142" fill="#144d45"/>
 <g fill="none" stroke="#8bd4a8" stroke-width="2" transform="rotate(-12 250 71)">
@@ -59,33 +60,33 @@ textarea{width:100%;font:inherit;padding:12px}
 <path d="M338 17H359V38" stroke="#fff" stroke-width="4"/>
 </g></svg>
 <div class="body">
-<small>DEPORTES · 7 HERRAMIENTAS</small><h2>Sports Schedule</h2>
-<p>Horarios, resultados, clasificaciones y calendarios de 14 deportes según la cobertura del proveedor.</p>
-<p class="question">¿Cuándo juega el Betis y qué partidos tienen hora confirmada?</p>
+<small>SPORTS · 7 TOOLS</small><h2>Sports Schedule</h2>
+<p>Find fixtures, results and standings across 14 sports. Export confirmed games to your calendar.</p>
+<p class="question">When does Real Betis play next? Is kickoff confirmed?</p>
 </div></article>
 </section>
-<p>Ambos servidores son de solo lectura. Los recordatorios y las tareas periódicas dependen de las funciones de tu agente.</p>
-<footer><span>MIT · Node.js ≥ 20</span><a href="https://github.com/Huntsman1756">GitHub ↗</a></footer>
+<p>Both servers are read-only. Reminders and scheduled checks require support from your agent.</p>
+<footer><span>MIT · Node.js ≥ 20</span></footer>
 </main>
 <script>
 for (const card of document.querySelectorAll("article")) {
-  const {name, version} = card.dataset;
+  const {name} = card.dataset;
   const url = "https://github.com/Huntsman1756/" + name;
-  const command = "git clone --branch v" + version + " " + url + ".git\ncd " + name + "\nnpm ci\nnpm run build\nnode dist/index.js tools";
-  const message = "Instala " + url + " en la versión v" + version + " con Node.js 20 o superior. Sigue SKILL.md, ejecuta npm ci y npm run build. Configura el cliente MCP por stdio usando node y la ruta absoluta a dist/index.js. Conserva los demás servidores, comprueba tools/list y responde a esta pregunta. " + card.querySelector(".question").textContent;
+  const command = "git clone " + url + ".git\ncd " + name + "\nnpm ci\nnpm run build\nnode dist/index.js tools";
+  const message = "Install " + url + " with Node.js 20 or later. Run npm ci and npm run build. Configure MCP over stdio with node and the absolute path to dist/index.js. Preserve existing servers, verify tools/list and answer in my language. " + card.querySelector(".question").textContent;
   const body = card.querySelector(".body");
   const actions = document.createElement("div");
   actions.className = "actions";
   const link = document.createElement("a");
   link.href = url;
-  link.textContent = "Repositorio ↗";
+  link.textContent = "Repository ↗";
   const button = document.createElement("button");
-  button.textContent = "Copiar para mi agente";
+  button.textContent = "Copy setup prompt";
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(message);
-      button.textContent = "Mensaje copiado";
-      setTimeout(() => button.textContent = "Copiar para mi agente", 2000);
+      button.textContent = "Prompt copied";
+      setTimeout(() => button.textContent = "Copy setup prompt", 2000);
     } catch {
       const area = body.querySelector("textarea") || document.createElement("textarea");
       area.readOnly = true;
@@ -98,7 +99,7 @@ for (const card of document.querySelectorAll("article")) {
   actions.append(button, link);
   const details = document.createElement("details");
   const title = document.createElement("summary");
-  title.textContent = "Instalar desde GitHub";
+  title.textContent = "Install from GitHub";
   const code = document.createElement("pre");
   code.textContent = command;
   details.append(title, code);

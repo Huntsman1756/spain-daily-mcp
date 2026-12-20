@@ -316,11 +316,11 @@ describe("MCP Server (InMemoryTransport)", () => {
         briefingResult.content[0]?.type === "text"
           ? briefingResult.content[0].text
           : "";
-      assert.match(briefingText, /## Resumen diario de Madrid/);
-      assert.match(briefingText, /### Tiempo y calidad del aire/);
-      assert.match(briefingText, /### Precio de la luz/);
-      assert.match(briefingText, /### Tráfico/);
-      assert.match(briefingText, /### Agenda gratuita de hoy/);
+      assert.match(briefingText, /## Daily briefing for Madrid/);
+      assert.match(briefingText, /### Weather and air quality/);
+      assert.match(briefingText, /### Electricity prices/);
+      assert.match(briefingText, /### Traffic/);
+      assert.match(briefingText, /### Today's free events/);
       assert.ok(briefingResult.structuredContent);
       const briefingStructured = briefingResult.structuredContent as Record<
         string,
@@ -330,7 +330,7 @@ describe("MCP Server (InMemoryTransport)", () => {
       assert.ok(briefingStructured.weatherAir);
       assert.ok(briefingStructured.traffic);
       assert.ok(briefingStructured.culture);
-      assert.match(briefingText, /### Combustible/);
+      assert.match(briefingText, /### Fuel/);
       const report = briefingResult.structuredContent as unknown as
         import("../src/types.js").DailyBriefingReport;
       assert.equal(report.fuel?.stations[0]?.brand, "REPSOL");
@@ -440,7 +440,7 @@ it("skips unscoped traffic and optional sources for a municipality", async () =>
   assert.equal(report.traffic, undefined);
   assert.equal(report.culture, undefined);
   assert.equal(report.fuel, undefined);
-  assert.match(report.warnings.join(" "), /provincia/);
+  assert.match(report.warnings.join(" "), /province/);
   const scoped = await service.getDailyBriefing({
     location: "Alcalá de Henares", province: "Madrid",
   });
