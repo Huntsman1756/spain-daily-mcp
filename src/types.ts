@@ -99,6 +99,8 @@ export interface TrafficIncidentsReport {
     cause?: string;
   };
   totalMatches: number;
+  /** Matches that are roadworks; these are listed after all other incidents. */
+  roadworksMatches: number;
   incidents: TrafficIncident[];
   source: SourceAttribution;
 }

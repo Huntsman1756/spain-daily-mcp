@@ -5,8 +5,15 @@ import type {
 } from "../types.js";
 
 const DEFAULT_MITECO_BASE_URL =
+  "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres";
+const LEGACY_MITECO_BASE_URL =
   "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres";
-const USER_AGENT = "spain-daily-mcp/0.3.0";
+// Both hosts serve the same official dataset, so either can stand in for the other.
+const OFFICIAL_MITECO_BASE_URLS = [
+  DEFAULT_MITECO_BASE_URL,
+  LEGACY_MITECO_BASE_URL,
+];
+const USER_AGENT = "spain-daily-mcp/0.4.1";
 const REQUEST_TIMEOUT_MS = 12_000;
 
 const FUEL_FIELD_MAP: Record<FuelType, string> = {
@@ -202,6 +209,57 @@ export class MitecoFuelProvider {
   }
 
   /**
+   * Fetches the dataset, trying the other official host if the first one fails.
+   * Custom base URLs are never redirected to another host.
+   */
+  private async fetchStations(
+    path: string,
+  ): Promise<{ url: string; payload: MitecoApiResponse }> {
+    const baseUrls = OFFICIAL_MITECO_BASE_URLS.includes(this.baseUrl)
+      ? [
+          this.baseUrl,
+          ...OFFICIAL_MITECO_BASE_URLS.filter((url) => url !== this.baseUrl),
+        ]
+      : [this.baseUrl];
+
+    let firstError: unknown;
+    for (const baseUrl of baseUrls) {
+      const url = `${baseUrl}${path}`;
+      try {
+        return { url, payload: await this.fetchPayload(url) };
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
+    throw firstError;
+  }
+
+  private async fetchPayload(url: string): Promise<MitecoApiResponse> {
+    const response = await this.fetchFn(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": USER_AGENT,
+      },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+
+    if (response.status === 503) {
+      throw new Error(
+        "MITECO Geoportal fuel service is temporarily unavailable (HTTP 503).",
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `MITECO Geoportal fuel API error: HTTP ${response.status} ${response.statusText}`.trim(),
+      );
+    }
+
+    return (await response.json()) as MitecoApiResponse;
+  }
+
+  /**
    * Finds the cheapest fuel stations matching the given fuel type and optional location filters.
    */
   async findCheapestFuel(options?: {
@@ -232,33 +290,10 @@ export class MitecoFuelProvider {
     );
 
     const provinceCode = resolveProvinceCode(provinceFilter);
-    const url = provinceCode
-      ? `${this.baseUrl}/FiltroProvincia/${provinceCode}`
-      : `${this.baseUrl}/`;
     const fetchedAt = new Date().toISOString();
-
-    const response = await this.fetchFn(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": USER_AGENT,
-      },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-
-    if (response.status === 503) {
-      throw new Error(
-        "MITECO Geoportal fuel service is temporarily unavailable (HTTP 503).",
-      );
-    }
-
-    if (!response.ok) {
-      throw new Error(
-        `MITECO Geoportal fuel API error: HTTP ${response.status} ${response.statusText}`.trim(),
-      );
-    }
-
-    const payload = (await response.json()) as MitecoApiResponse;
+    const { url, payload } = await this.fetchStations(
+      provinceCode ? `/FiltroProvincia/${provinceCode}` : "/",
+    );
     const rawStations = Array.isArray(payload?.ListaEESSPrecio)
       ? (payload.ListaEESSPrecio as MitecoRawStation[])
       : [];

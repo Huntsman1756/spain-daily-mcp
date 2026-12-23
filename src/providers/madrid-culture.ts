@@ -2,7 +2,7 @@ import type { CulturalEvent, CulturalEventsReport } from "../types.js";
 
 const DEFAULT_MADRID_CULTURE_URL =
   "https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json";
-const USER_AGENT = "spain-daily-mcp/0.3.0";
+const USER_AGENT = "spain-daily-mcp/0.4.1";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_LIMIT = 15;
 const MAX_LIMIT = 50;

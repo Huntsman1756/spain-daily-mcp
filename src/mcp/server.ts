@@ -22,7 +22,7 @@ import {
 
 export const SERVER_INFO = {
   name: "spain-daily-mcp",
-  version: "0.4.0",
+  version: "0.4.1",
 } as const;
 
 export const READ_ONLY_ANNOTATIONS = {
@@ -242,7 +242,7 @@ function formatTrafficMarkdown(report: TrafficIncidentsReport): string {
 
   const lines: string[] = [
     "## DGT Live Road Traffic Incidents",
-    `Showing **${report.incidents.length}** of **${report.totalMatches}** active incident(s) (filters: ${filterSummary}).`,
+    `Showing **${report.incidents.length}** of **${report.totalMatches}** active incident(s), including **${report.roadworksMatches}** roadworks listed last (filters: ${filterSummary}).`,
   ];
 
   if (report.incidents.length === 0) {
@@ -428,7 +428,7 @@ function formatBriefingMarkdown(report: DailyBriefingReport): string {
         ? "No matching active incidents reported."
         : topIncidents.map(formatIncidentItem).join("\n");
     sections.push(
-      `### Traffic (${tr.totalMatches} ${tr.totalMatches === 1 ? "incident" : "incidents"})\n${body}`,
+      `### Traffic (${tr.totalMatches} ${tr.totalMatches === 1 ? "incident" : "incidents"}, ${tr.roadworksMatches} roadworks)\n${body}`,
     );
   }
 
@@ -561,7 +561,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Get DGT Live Traffic Incidents",
       description:
-        "Fetch live Spanish road traffic incidents from DGT DATEX II, filterable by road, province, severity, or cause.",
+        "Fetch live Spanish road traffic incidents from DGT DATEX II, filterable by road, province, severity, or cause. Sorted by severity then newest, with roadworks last.",
       inputSchema: {
         road: z
           .string()

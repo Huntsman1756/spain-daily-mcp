@@ -36,7 +36,7 @@ const EndpointsConfigSchema = z.object({
     .string()
     .url()
     .default(
-      "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres",
+      "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres",
     ),
   dgtDatex2Url: z
     .string()
