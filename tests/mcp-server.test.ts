@@ -34,7 +34,7 @@ function createMockFetch(): typeof fetch {
       );
     }
 
-    if (url.includes("minetur.gob.es")) {
+    if (url.includes("ServiciosRESTCarburantes")) {
       return new Response(
         JSON.stringify({
           Fecha: "10/05/2026 10:00:00",
@@ -443,7 +443,7 @@ describe("Streamable HTTP transport", () => {
       const healthBody = (await healthRes.json()) as Record<string, unknown>;
       assert.equal(healthBody.status, "ok");
       assert.equal(healthBody.name, "spain-daily-mcp");
-      assert.equal(healthBody.version, "0.4.0");
+      assert.equal(healthBody.version, "0.4.1");
       assert.equal(healthBody.authEnabled, false);
 
       const discoverRes = await fetch(
@@ -514,7 +514,7 @@ it("skips unscoped traffic and optional sources for a municipality", async () =>
 it("keeps the rest of the briefing when fuel is unavailable", async () => {
   const mock = createMockFetch();
   const service = new SpainDailyService(loadConfig(), undefined, async (input, init) =>
-    String(input).includes("minetur.gob.es")
+    String(input).includes("ServiciosRESTCarburantes")
       ? new Response(null, { status: 503 })
       : mock(input, init),
   );

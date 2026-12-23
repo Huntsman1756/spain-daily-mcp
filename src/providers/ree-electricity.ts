@@ -5,7 +5,7 @@ import type {
 
 const DEFAULT_REE_PVPC_BASE_URL =
   "https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real";
-const USER_AGENT = "spain-daily-mcp/0.3.0";
+const USER_AGENT = "spain-daily-mcp/0.4.1";
 const REQUEST_TIMEOUT_MS = 10_000;
 
 interface ReeValueItem {
@@ -47,6 +47,14 @@ function getMadridTodayDate(): string {
   }
 
   return `${year}-${month}-${day}`;
+}
+
+/**
+ * Tells REE's "no data for these filters" error apart from a real outage.
+ */
+async function isNoDataResponse(response: Response): Promise<boolean> {
+  const body = await response.text().catch(() => "");
+  return /no hay datos/i.test(body);
 }
 
 /**
@@ -119,6 +127,12 @@ export class ReeElectricityProvider {
     const url = `${this.baseUrl}?start_date=${date}T00:00&end_date=${date}T23:59&time_trunc=hour`;
     const fetchedAt = new Date().toISOString();
 
+    // REE answers unpublished days with HTTP 502 or an empty series, not a 404.
+    const isFutureDate = date > getMadridTodayDate();
+    const notPublishedMessage =
+      `PVPC prices for ${date} are not published yet. REE normally publishes ` +
+      "the next day's prices around 20:15 (Europe/Madrid). Try again after that.";
+
     const response = await this.fetchFn(url, {
       method: "GET",
       headers: {
@@ -129,6 +143,9 @@ export class ReeElectricityProvider {
     });
 
     if (!response.ok) {
+      if (isFutureDate && (await isNoDataResponse(response))) {
+        throw new Error(notPublishedMessage);
+      }
       throw new Error(
         `REE PVPC API error: HTTP ${response.status} ${response.statusText}`.trim(),
       );
@@ -171,6 +188,10 @@ export class ReeElectricityProvider {
         priceEurMwh: Number(item.value.toFixed(2)),
         priceEurKwh: Number((item.value / 1000).toFixed(4)),
       });
+    }
+
+    if (hourly.length === 0 && isFutureDate) {
+      throw new Error(notPublishedMessage);
     }
 
     hourly.sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));

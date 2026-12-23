@@ -37,7 +37,7 @@ Give an agent with terminal access and permission to configure your MCP client t
 | Module | Provider | Data Coverage | Upstream Endpoint | Default Cache TTL |
 | --- | --- | --- | --- | ---: |
 | `ree-pvpc` | Red Eléctrica de España (REE) | Hourly PVPC regulated electricity prices (€/kWh & €/MWh), daily average, cheapest/peak hours, best 2h window, optional window cost estimate | `https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real` | `1800s` (30 min) |
-| `miteco-fuel` | Ministerio para la Transición Ecológica (MITECO) | Official fuel station prices across Spain (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`) with optional local distance filtering | `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres` | `1800s` (30 min) |
+| `miteco-fuel` | Ministerio para la Transición Ecológica (MITECO) | Official fuel station prices across Spain (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`) with optional local distance filtering | `https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres` | `1800s` (30 min) |
 | `dgt-traffic` | Dirección General de Tráfico (DGT) | Live national road traffic incidents via DATEX II v3.6 XML feed | `https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml` | `300s` (5 min) |
 | `open-meteo` | Open-Meteo | Geocoding, current weather, 1–7 day forecast, European AQI, PM2.5/PM10, UV index, and 6 pollen types | `https://api.open-meteo.com/v1/forecast` & `https://air-quality-api.open-meteo.com/v1/air-quality` | `900s` (15 min) |
 | `madrid-culture` | Ayuntamiento de Madrid (Datos Abiertos) | Municipal cultural events agenda (keyword, free entry, district, and date-range filters) | `https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json` | `3600s` (60 min) |
@@ -103,7 +103,7 @@ npx -y spain-daily-mcp
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [
@@ -231,7 +231,7 @@ All tools return both formatted Markdown text (`content`) and machine-readable J
 | --- | --- | --- | --- |
 | `get_electricity_prices` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `duration_hours` (1–24), `consumption_kwh`, `geo` (`Peninsula`, `Canarias`, `Baleares`, `Ceuta`, `Melilla`) | Official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from REE, including daily average, cheapest/peak hours, best 2-hour window, and optional contiguous window cost estimate. |
 | `find_cheapest_fuel` | `readOnlyHint: true` | `fuel_type` (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`), `province`, `municipality`, `postal_code`, `latitude`, `longitude`, `radius_km`, `sort_by` (`price`, `distance`), `limit` (1–50, default 10) | Searches official MITECO fuel station prices sorted by price or straight-line distance. |
-| `get_dgt_traffic_incidents` | `readOnlyHint: true` | `road` (e.g., `A-1`, `M-30`), `province`, `severity` (`high`, `highest`, `medium`, `low`), `cause`, `limit` (1–100, default 20) | Fetches live Spanish road traffic incidents from DGT DATEX II. |
+| `get_dgt_traffic_incidents` | `readOnlyHint: true` | `road` (e.g., `A-1`, `M-30`), `province`, `severity` (`high`, `highest`, `medium`, `low`), `cause`, `limit` (1–100, default 20) | Fetches live Spanish road traffic incidents from DGT DATEX II, most severe and newest first, with roadworks last. |
 | `get_weather_and_air_quality` | `readOnlyHint: true` | `location`, `latitude`, `longitude`, `days` (1–7, default 3) | Current weather, multi-day forecast, European Air Quality Index (PM2.5/PM10/UV), and 6 pollen types via Open-Meteo. |
 | `search_cultural_events` | `readOnlyHint: true` | `query`, `city` (default `Madrid`), `free_only`, `from_date`, `to_date`, `district`, `limit` (1–50, default 15) | Searches municipal open-data cultural events (currently Madrid Datos Abiertos). |
 | `get_renfe_alerts` | `readOnlyHint: true` | `network`, `line`, `station`, `limit` (1–50, default 20) | [Renfe alerts](https://data.renfe.com/es/dataset/incidencias-avisos) (CC BY 4.0, cached 30 s) with [GTFS references](https://data.renfe.com/dataset/horarios-cercanias) cached for 24 h. Stations require explicit stop references. Network filters use route prefixes and can miss station-only alerts. |
@@ -270,7 +270,7 @@ See [`.env.example`](.env.example) for a ready-to-use template.
 | `SPAIN_MCP_CACHE_TTL_CULTURE` | `3600` | Cultural events cache TTL in seconds (min `60`) |
 | `SPAIN_MCP_CONFIG` | *(empty)* | Path to a JSON config file overriding defaults |
 | `REE_PVPC_BASE_URL` | `https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real` | Override REE PVPC endpoint |
-| `MITECO_FUEL_BASE_URL` | `https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres` | Override MITECO fuel endpoint |
+| `MITECO_FUEL_BASE_URL` | `https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres` | Override MITECO fuel endpoint |
 | `DGT_DATEX2_URL` | `https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml` | Override DGT DATEX II feed URL |
 | `MADRID_CULTURE_URL` | `https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json` | Override Madrid open-data cultural feed URL |
 
@@ -314,7 +314,7 @@ npm test            # Run unit & integration tests via node:test
 All data returned by `spain-daily-mcp` originates from third-party public APIs and open-data portals. Every tool response includes provider metadata, attribution text, source URL, and retrieval timestamp (`SourceAttribution`):
 
 - **Electricity (PVPC):** Red Eléctrica de España (REE) — `apidatos.ree.es`
-- **Fuel Stations:** Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO) — `sedeaplicaciones.minetur.gob.es`
+- **Fuel Stations:** Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO) — `energia.serviciosmin.gob.es` (fallback: `sedeaplicaciones.minetur.gob.es`)
 - **Road Traffic:** Dirección General de Tráfico (DGT) Punto de Acceso Nacional — `nap.dgt.es` (DATEX II)
 - **Commuter Rail (Alerts & Live Trains):** Renfe Operadora — `gtfsrt.renfe.com` & `ssl.renfe.com` (CC BY 4.0)
 - **Public Holidays:** [Nager.Date](https://date.nager.at/) — `date.nager.at`

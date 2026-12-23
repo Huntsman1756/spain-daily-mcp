@@ -108,6 +108,41 @@ describe("ReeElectricityProvider", () => {
   });
 });
 
+describe("ReeElectricityProvider unpublished days", () => {
+  const noData = {
+    errors: [
+      { status: "502", description: "No hay datos para los filtros seleccionados." },
+    ],
+  };
+  const providerReturning = (body: unknown, status: number) =>
+    new ReeElectricityProvider({
+      fetchFn: async () => jsonResponse(body, status, "Bad Gateway"),
+    });
+
+  it("explains that a future day is not published yet", async () => {
+    for (const provider of [
+      providerReturning(noData, 502),
+      providerReturning({ included: [] }, 200),
+    ]) {
+      await assert.rejects(
+        () => provider.getElectricityPrices({ date: "2999-01-01" }),
+        /2999-01-01 are not published yet.*20:15/,
+      );
+    }
+  });
+
+  it("still reports real outages and errors for past days", async () => {
+    await assert.rejects(
+      () => providerReturning({}, 502).getElectricityPrices({ date: "2999-01-01" }),
+      /HTTP 502/,
+    );
+    await assert.rejects(
+      () => providerReturning(noData, 502).getElectricityPrices({ date: "2026-01-01" }),
+      /HTTP 502/,
+    );
+  });
+});
+
 describe("MitecoFuelProvider", () => {
   it("parses Spanish decimal numbers accurately", () => {
     assert.equal(parseSpanishDecimal("1,499"), 1.499);
@@ -211,7 +246,70 @@ describe("MitecoFuelProvider", () => {
   });
 });
 
+describe("MitecoFuelProvider host fallback", () => {
+  const legacyHost = "sedeaplicaciones.minetur.gob.es";
+  const currentHost = "energia.serviciosmin.gob.es";
+
+  for (const [failing, working] of [
+    [currentHost, legacyHost],
+    [legacyHost, currentHost],
+  ]) {
+    it(`uses ${working} when ${failing} fails`, async () => {
+      const hosts: string[] = [];
+      const provider = new MitecoFuelProvider({
+        baseUrl: `https://${failing}/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres`,
+        fetchFn: async (input) => {
+          const { host } = new URL(String(input));
+          hosts.push(host);
+          if (host === failing) throw new TypeError("fetch failed");
+          return jsonResponse({ ListaEESSPrecio: [] });
+        },
+      });
+      const report = await provider.findCheapestFuel({ province: "Madrid" });
+      assert.deepEqual(hosts, [failing, working]);
+      assert.equal(new URL(report.source.sourceUrl ?? "").host, working);
+    });
+  }
+
+  it("does not send requests elsewhere when a custom endpoint fails", async () => {
+    let calls = 0;
+    const provider = new MitecoFuelProvider({
+      baseUrl: "https://fuel.example/stations",
+      fetchFn: async () => {
+        calls += 1;
+        return new Response("", { status: 503 });
+      },
+    });
+    await assert.rejects(() => provider.findCheapestFuel(), /HTTP 503/);
+    assert.equal(calls, 1);
+  });
+});
+
 describe("DgtTrafficProvider", () => {
+  it("lists severe and recent incidents first and roadworks last, before applying the limit", async () => {
+    const record = (id: string, cause: string, severity: string, start: string) =>
+      `<sit:situationRecord id="${id}"><sit:severity>${severity}</sit:severity><com:overallStartTime>${start}</com:overallStartTime><sit:causeType>${cause}</sit:causeType></sit:situationRecord>`;
+    const xml = [
+      record("works", "roadMaintenance", "highest", "2023-11-21T18:50:51+01:00"),
+      record("unrated", "poorEnvironment", "unknown", "2026-12-23T06:00:00+01:00"),
+      record("old", "accident", "highest", "2026-01-01T00:00:00+01:00"),
+      record("medium", "obstruction", "medium", "2026-12-23T06:00:00+01:00"),
+      record("new", "accident", "highest", "2026-12-23T05:00:00+01:00"),
+    ].join("");
+    const provider = new DgtTrafficProvider({
+      fetchFn: async () => textResponse(xml),
+    });
+    const all = await provider.getTrafficIncidents();
+    assert.deepEqual(
+      all.incidents.map(({ id }) => id),
+      ["new", "old", "medium", "unrated", "works"],
+    );
+    assert.equal(all.roadworksMatches, 1);
+    const top = await provider.getTrafficIncidents({ limit: 1 });
+    assert.equal(top.incidents[0].id, "new");
+    assert.equal(top.totalMatches, 5);
+  });
+
   const sampleDatexXml = `<?xml version="1.0" encoding="UTF-8"?>
 <d2:payload xmlns:d2="http://datex2.eu/schema/3/d2Payload"
             xmlns:sit="http://datex2.eu/schema/3/situation"

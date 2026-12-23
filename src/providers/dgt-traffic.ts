@@ -6,7 +6,7 @@ import type {
 
 const DEFAULT_DGT_FEED_URL =
   "https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml";
-const USER_AGENT = "spain-daily-mcp/0.3.0";
+const USER_AGENT = "spain-daily-mcp/0.4.1";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -177,6 +177,26 @@ function normalizeForSearch(value: string): string {
     .trim();
 }
 
+const SEVERITY_ORDER = ["highest", "high", "medium", "low", "lowest", "none"];
+
+function severityRank(severity: string): number {
+  const index = SEVERITY_ORDER.indexOf(normalizeForSearch(severity));
+  return index === -1 ? SEVERITY_ORDER.length : index;
+}
+
+function isRoadworks(incident: TrafficIncident): boolean {
+  return incident.cause === "roadMaintenance";
+}
+
+/** Orders live incidents before roadworks, then by severity, then newest first. */
+function compareIncidents(a: TrafficIncident, b: TrafficIncident): number {
+  return (
+    Number(isRoadworks(a)) - Number(isRoadworks(b)) ||
+    severityRank(a.severity) - severityRank(b.severity) ||
+    (Date.parse(b.startTime ?? "") || 0) - (Date.parse(a.startTime ?? "") || 0)
+  );
+}
+
 /**
  * Lightweight zero-dependency parser for DGT DATEX II v3.6 XML feeds.
  */
@@ -309,6 +329,8 @@ export class DgtTrafficProvider {
       return true;
     });
 
+    filtered.sort(compareIncidents);
+
     const rawLimit = options.limit ?? DEFAULT_LIMIT;
     const limit = Number.isFinite(rawLimit)
       ? Math.min(MAX_LIMIT, Math.max(1, Math.floor(rawLimit)))
@@ -330,6 +352,7 @@ export class DgtTrafficProvider {
     return {
       filters,
       totalMatches: filtered.length,
+      roadworksMatches: filtered.filter(isRoadworks).length,
       incidents: filtered.slice(0, limit),
       source,
     };

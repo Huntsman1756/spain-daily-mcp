@@ -5,6 +5,18 @@ All notable changes to `spain-daily-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-23
+
+### Fixed
+
+- **Fuel prices (`find_cheapest_fuel`)**: the default MITECO endpoint is now `energia.serviciosmin.gob.es` because the previous host returned HTTP 503. If one official host fails, the server tries the other. Custom `MITECO_FUEL_BASE_URL` values are used as is.
+- **Traffic (`get_dgt_traffic_incidents` and the daily briefing)**: incidents are now sorted by severity and then newest first, with roadworks last. Previously the feed order could put years-old roadworks ahead of accidents.
+- **Electricity (`get_electricity_prices`)**: asking for a day REE has not published yet now says so and gives the usual publication time, instead of reporting `HTTP 502`.
+
+### Added
+
+- `roadworksMatches` in the traffic report: how many of the matches are roadworks.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added
