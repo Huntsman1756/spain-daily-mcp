@@ -10,6 +10,14 @@ Check electricity prices, fuel, traffic, live Cercanías trains & alerts, holida
 
 [Quick start](#quick-start) · [npm package](https://www.npmjs.com/package/spain-daily-mcp) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
+## Example
+
+Ask your assistant: *“When should I run a 2-hour wash that uses 2 kWh?”*
+
+![Electricity prices for 24 December 2026: the best 2-hour window is 14:00 to 16:00 at 0.1464 euros per kWh, and the most expensive hour is 18:00 to 19:00 at 0.3799](docs/img/electricity-example.png)
+
+The figures are from a real call on 24 December 2026. The server returns text and JSON; the chart is drawn from that JSON.
+
 ## Connect your agent
 
 Use a municipality instead of a street address. Weather requests send the location to Open-Meteo. Source links may contain location queries or coordinates.
