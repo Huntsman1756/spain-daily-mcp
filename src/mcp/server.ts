@@ -725,7 +725,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
 
   server.registerTool("get_renfe_alerts", {
     title: "Renfe Cercanías alerts",
-    description: "Find commuter rail service alerts by network, line or station. No inferred train delays.",
+    description: "Find commuter rail service alerts by network, line or station. Alerts that only name stops are assigned to networks from static stop data. No inferred train delays.",
     inputSchema: { ...railFilters, limit }, annotations: READ_ONLY_ANNOTATIONS,
   }, args => runToolSafely(async () => {
     const report = await service.renfe.getAlerts(args);
@@ -737,7 +737,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Renfe Cercanías live trains & delays",
       description:
-        "Get live Renfe Cercanías commuter train updates, upcoming stop times, and delays nationwide across Spain.",
+        "Get live Renfe Cercanías commuter train updates, upcoming stop times, and delays nationwide across Spain. Trains whose last reported stop time is over 10 minutes old are omitted.",
       inputSchema: {
         network: z
           .string()
