@@ -13,7 +13,7 @@ const OFFICIAL_MITECO_BASE_URLS = [
   DEFAULT_MITECO_BASE_URL,
   LEGACY_MITECO_BASE_URL,
 ];
-const USER_AGENT = "spain-daily-mcp/0.4.1";
+const USER_AGENT = "spain-daily-mcp/0.4.2";
 const REQUEST_TIMEOUT_MS = 12_000;
 
 const FUEL_FIELD_MAP: Record<FuelType, string> = {

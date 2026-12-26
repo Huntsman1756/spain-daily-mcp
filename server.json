@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Huntsman1756/spain-daily-mcp",
+  "title": "Spain Daily",
+  "description": "Read-only Spanish daily data: power prices, fuel, traffic, trains, weather, holidays and events.",
+  "repository": {
+    "url": "https://github.com/Huntsman1756/spain-daily-mcp",
+    "source": "github"
+  },
+  "version": "0.4.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "spain-daily-mcp",
+      "version": "0.4.2",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SPAIN_MCP_TIMEZONE",
+          "description": "IANA time zone for dates and times.",
+          "default": "Europe/Madrid"
+        },
+        {
+          "name": "AEMET_API_KEY",
+          "description": "Optional AEMET OpenData key for official weather warnings.",
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,12 @@ Check electricity prices, fuel, traffic, live Cercanías trains & alerts, holida
 
 [Quick start](#quick-start) · [npm package](https://www.npmjs.com/package/spain-daily-mcp) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
+## Try it before installing
+
+The [Glama listing](https://glama.ai/mcp/servers/Huntsman1756/spain-daily-mcp) lets you browse the tools, check the quality score and test the server online with MCP Inspector.
+
+[![spain-daily-mcp MCP server](https://glama.ai/mcp/servers/Huntsman1756/spain-daily-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Huntsman1756/spain-daily-mcp)
+
 ## Example
 
 Ask your assistant: *“When should I run a 2-hour wash that uses 2 kWh?”*
@@ -111,7 +117,7 @@ npx -y spain-daily-mcp
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [

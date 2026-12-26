@@ -147,7 +147,7 @@ export class HolidayProvider {
           try {
             const res = await this.fetchFn(`${API}/${y}/ES`, {
               signal: controller.signal,
-              headers: { "User-Agent": "spain-daily-mcp/0.4.1" },
+              headers: { "User-Agent": "spain-daily-mcp/0.4.2" },
             });
             if (!res.ok)
               throw new Error(`Holiday service returned HTTP ${res.status}`);

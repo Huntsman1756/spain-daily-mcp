@@ -5,7 +5,7 @@ import type {
 
 const DEFAULT_REE_PVPC_BASE_URL =
   "https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real";
-const USER_AGENT = "spain-daily-mcp/0.4.1";
+const USER_AGENT = "spain-daily-mcp/0.4.2";
 const REQUEST_TIMEOUT_MS = 10_000;
 
 interface ReeValueItem {

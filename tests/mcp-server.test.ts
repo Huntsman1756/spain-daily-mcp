@@ -443,7 +443,7 @@ describe("Streamable HTTP transport", () => {
       const healthBody = (await healthRes.json()) as Record<string, unknown>;
       assert.equal(healthBody.status, "ok");
       assert.equal(healthBody.name, "spain-daily-mcp");
-      assert.equal(healthBody.version, "0.4.1");
+      assert.equal(healthBody.version, "0.4.2");
       assert.equal(healthBody.authEnabled, false);
 
       const discoverRes = await fetch(

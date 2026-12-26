@@ -22,7 +22,7 @@ import {
 
 export const SERVER_INFO = {
   name: "spain-daily-mcp",
-  version: "0.4.1",
+  version: "0.4.2",
 } as const;
 
 export const READ_ONLY_ANNOTATIONS = {

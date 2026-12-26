@@ -209,7 +209,7 @@ export class RenfeProvider {
   private async download(url: string, maxBytes: number): Promise<Uint8Array> {
     const response = await this.fetchFn(url, {
       signal: AbortSignal.timeout(15_000),
-      headers: { "user-agent": "spain-daily-mcp/0.4.1" },
+      headers: { "user-agent": "spain-daily-mcp/0.4.2" },
     });
     if (!response.ok)
       throw new Error(`Renfe request failed (${response.status}).`);
