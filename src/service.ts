@@ -12,7 +12,10 @@ import { DgtTrafficProvider } from "./providers/dgt-traffic.js";
 import { MadridCultureProvider } from "./providers/madrid-culture.js";
 import { MitecoFuelProvider } from "./providers/miteco-fuel.js";
 import { OpenMeteoProvider } from "./providers/open-meteo.js";
-import { ReeElectricityProvider } from "./providers/ree-electricity.js";
+import {
+  normalizeElectricityGeo,
+  ReeElectricityProvider,
+} from "./providers/ree-electricity.js";
 import type {
   CulturalEventsReport,
   DailyBriefingReport,
@@ -165,7 +168,7 @@ export class SpainDailyService {
     const key = buildCacheKey("electricity", {
       ...options,
       date: resolvedDate,
-      geo: options?.geo?.trim(),
+      geo: normalizeElectricityGeo(options?.geo),
     });
     const { value } = await this.cache.getOrSet(
       key,
@@ -250,9 +253,11 @@ export class SpainDailyService {
       days: options?.days,
       timezone: options?.timezone?.trim(),
     });
-    const { value } = await this.cache.getOrSet(
+    const ttl = this.config.cache.weatherTtlSeconds;
+    const { value } = await this.cache.getOrSet<WeatherAirReport>(
       key,
-      this.config.cache.weatherTtlSeconds,
+      // Retry soon when part of the report is missing.
+      (report) => (report.warnings.length > 0 ? Math.min(60, ttl) : ttl),
       () => this.weather.getWeatherAndAirQuality(options),
     );
     return value;
@@ -284,22 +289,26 @@ export class SpainDailyService {
       };
     }
 
-    const providerOptions = options
-      ? {
-          query: options.query,
-          freeOnly: options.freeOnly,
-          fromDate: options.fromDate,
-          toDate: options.toDate,
-          district: options.district,
-          limit: options.limit,
-        }
-      : undefined;
+    // Without any date, start today so events that already ended are left out.
+    const fromDate =
+      options?.fromDate?.trim() ||
+      (options?.toDate?.trim()
+        ? undefined
+        : getTodayDate(this.config.defaultTimezone));
+    const providerOptions = {
+      query: options?.query,
+      freeOnly: options?.freeOnly,
+      fromDate,
+      toDate: options?.toDate,
+      district: options?.district,
+      limit: options?.limit,
+    };
 
     const key = buildCacheKey("culture", {
       city: "madrid",
       query: options?.query?.trim(),
       freeOnly: options?.freeOnly,
-      fromDate: options?.fromDate?.trim(),
+      fromDate,
       toDate: options?.toDate?.trim(),
       district: options?.district?.trim(),
       limit: options?.limit,

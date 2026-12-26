@@ -1,6 +1,7 @@
 import { unzipSync } from "fflate";
 import { parse } from "csv-parse/sync";
 import { TtlCache } from "../cache.js";
+import { stopNetworkPrefixes } from "./renfe-stop-networks.js";
 import type { SourceAttribution } from "../types.js";
 
 const ALERTS_URL = "https://gtfsrt.renfe.com/alerts.json";
@@ -13,6 +14,7 @@ const MAX_ALERT_BYTES = 8 * 1024 * 1024;
 const MAX_TRIP_UPDATES_BYTES = 16 * 1024 * 1024;
 const MAX_STATIC_BYTES = 25 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+const STALE_TRAIN_SECONDS = 10 * 60;
 const ATTRIBUTION =
   "Renfe GTFS Realtime alerts and static data (CC BY 4.0, filtered and normalized)";
 
@@ -209,7 +211,7 @@ export class RenfeProvider {
   private async download(url: string, maxBytes: number): Promise<Uint8Array> {
     const response = await this.fetchFn(url, {
       signal: AbortSignal.timeout(15_000),
-      headers: { "user-agent": "spain-daily-mcp/0.4.1" },
+      headers: { "user-agent": "spain-daily-mcp/0.4.2" },
     });
     if (!response.ok)
       throw new Error(`Renfe request failed (${response.status}).`);
@@ -314,6 +316,7 @@ export class RenfeProvider {
           "Renfe reference data could not be loaded; route and station filters may match fewer alerts.",
         );
       const alerts: RenfeAlert[] = [];
+      let unassigned = 0;
       for (const entity of Array.isArray(feed.entity) ? feed.entity : []) {
         const a = entity?.alert;
         if (!a || typeof a !== "object") continue;
@@ -322,6 +325,7 @@ export class RenfeProvider {
           : [];
         const routeIds: string[] = [],
           stopIds: string[] = [],
+          agencies: string[] = [],
           networks: string[] = [];
         for (const item of informed) {
           const routeId =
@@ -339,28 +343,28 @@ export class RenfeProvider {
           if (stopId && !stopIds.includes(stopId)) stopIds.push(stopId);
           const agency =
             id(item.agencyId) ||
-            (routeId ? refs?.routes.get(routeId)?.agency : "");
-          if (agency && !networks.includes(agency)) networks.push(agency);
-          const routeNetwork = routeId
-            ? NETWORK_PREFIXES[routeId.match(/^\d{2,3}/)?.[0] ?? ""]
-            : undefined;
-          if (routeNetwork && !networks.includes(routeNetwork))
-            networks.push(routeNetwork);
+            (refs ? mapGet(refs.routes, routeId)?.agency : "");
+          if (agency && !agencies.includes(agency)) agencies.push(agency);
+          // A route is more specific than a stop, which networks may share.
+          const routeNetwork = resolveNetworkPrefix(unpad(routeId));
+          const found = routeNetwork
+            ? [routeNetwork]
+            : stopNetworkPrefixes(stopId).map((p) => NETWORK_PREFIXES[p]!);
+          for (const network of found)
+            if (!networks.includes(network)) networks.push(network);
         }
         const routeNames = [
           ...new Set(
-            routeIds.map(
-              (rid) =>
-                refs?.routes.get(rid)?.short ??
-                refs?.routes.get(rid)?.long ??
-                rid,
-            ),
+            routeIds.map((rid) => {
+              const route = refs ? mapGet(refs.routes, rid) : undefined;
+              return route?.short ?? route?.long ?? rid;
+            }),
           ),
         ];
         const stationNames = stopIds
           .map((sid) => mapGet(refs?.stops ?? new Map(), sid))
           .filter((v): v is string => !!v);
-        const networkNames = networks.map((n) => refs?.agencies.get(n) ?? n);
+        const agencyNames = agencies.map((n) => refs?.agencies.get(n) ?? n);
         const match = (filter: string | undefined, values: string[]) =>
           !filter || values.some((v) => normalized(v) === normalized(filter));
         const lineMatches =
@@ -368,12 +372,7 @@ export class RenfeProvider {
           [...routeNames, ...routeIds].some(
             (v) => normalizedLine(v) === normalizedLine(options.line!),
           );
-        if (
-          !match(options.network, [...networkNames, ...networks]) ||
-          !lineMatches ||
-          !match(options.station, stationNames)
-        )
-          continue;
+        if (!lineMatches || !match(options.station, stationNames)) continue;
         const periods = Array.isArray(a.activePeriod)
           ? a.activePeriod.map((period) => ({
               start: Number(period?.start) || undefined,
@@ -387,10 +386,20 @@ export class RenfeProvider {
           )
         )
           continue;
+        if (
+          !match(options.network, [...networks, ...agencyNames, ...agencies])
+        ) {
+          if (!networks.length) unassigned++;
+          continue;
+        }
         const idValue = clean(entity.id) ?? `${alerts.length + 1}`;
         alerts.push({
           id: idValue,
-          ...(networkNames[0] ? { network: networkNames[0] } : {}),
+          ...(networks.length
+            ? { network: networks.join(", ") }
+            : agencyNames[0]
+              ? { network: agencyNames[0] }
+              : {}),
           routes: routeNames,
           stations: stationNames,
           header: text(a.headerText) ?? "Renfe service alert",
@@ -401,6 +410,10 @@ export class RenfeProvider {
           activePeriod: periods,
         });
       }
+      if (options.network && unassigned)
+        warnings.push(
+          `${unassigned} alert(s) could not be assigned to any network and are not included in these results.`,
+        );
       const limit = Math.max(1, Math.min(50, Math.floor(options.limit ?? 20)));
       return {
         source: {
@@ -476,6 +489,7 @@ export class RenfeProvider {
         );
       }
 
+      const staleBefore = Date.now() / 1000 - STALE_TRAIN_SECONDS;
       const matches: Array<{ earliestEpoch: number; train: RenfeTrainUpdate }> =
         [];
 
@@ -521,6 +535,7 @@ export class RenfeProvider {
           ? (tu.stopTimeUpdate as Record<string, unknown>[])
           : [];
         let earliestEpoch = Infinity;
+        let latestEpoch = -Infinity;
         const stops: RenfeTrainStopUpdate[] = [];
 
         for (const stu of rawStops) {
@@ -544,6 +559,11 @@ export class RenfeProvider {
             earliestEpoch = arrSec;
           if (depSec !== undefined && depSec < earliestEpoch)
             earliestEpoch = depSec;
+          latestEpoch = Math.max(
+            latestEpoch,
+            arrSec ?? -Infinity,
+            depSec ?? -Infinity,
+          );
 
           const rawStopDelay = arrival?.delay ?? departure?.delay;
           const stopDelaySec = parseFiniteNumber(rawStopDelay);
@@ -570,6 +590,9 @@ export class RenfeProvider {
               : {}),
           });
         }
+
+        // Trains without any stop time (e.g. canceled) are kept.
+        if (latestEpoch !== -Infinity && latestEpoch < staleBefore) continue;
 
         const tuDelaySec = parseFiniteNumber(tu.delay);
         const delayMinutes =

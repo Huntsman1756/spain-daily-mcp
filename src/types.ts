@@ -72,6 +72,7 @@ export interface FuelSearchReport {
   updatedAt?: string;
   totalMatches: number;
   stations: FuelStationPrice[];
+  warnings?: string[];
   source: SourceAttribution;
 }
 

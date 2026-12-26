@@ -10,6 +10,12 @@ Check electricity prices, fuel, traffic, live Cercanías trains & alerts, holida
 
 [Quick start](#quick-start) · [npm package](https://www.npmjs.com/package/spain-daily-mcp) · [Agent instructions](SKILL.md) · [Automation examples](examples/automations.md) · [MCP catalog](https://huntsman1756.github.io/spain-daily-mcp/)
 
+## Try it before installing
+
+The [Glama listing](https://glama.ai/mcp/servers/Huntsman1756/spain-daily-mcp) lets you browse the tools, check the quality score and test the server online with MCP Inspector.
+
+[![spain-daily-mcp MCP server](https://glama.ai/mcp/servers/Huntsman1756/spain-daily-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Huntsman1756/spain-daily-mcp)
+
 ## Example
 
 Ask your assistant: *“When should I run a 2-hour wash that uses 2 kWh?”*
@@ -111,7 +117,7 @@ npx -y spain-daily-mcp
 {
   "status": "ok",
   "name": "spain-daily-mcp",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "protocol": "2026-07-28 (with 2025-* fallback)",
   "authEnabled": false,
   "modules": [
@@ -237,7 +243,7 @@ All tools return both formatted Markdown text (`content`) and machine-readable J
 
 | Tool Name | Annotations | Key Parameters | Description |
 | --- | --- | --- | --- |
-| `get_electricity_prices` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `duration_hours` (1–24), `consumption_kwh`, `geo` (`Peninsula`, `Canarias`, `Baleares`, `Ceuta`, `Melilla`) | Official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from REE, including daily average, cheapest/peak hours, best 2-hour window, and optional contiguous window cost estimate. |
+| `get_electricity_prices` | `readOnlyHint: true` | `date` (`YYYY-MM-DD`), `duration_hours` (1–24), `consumption_kwh`, `geo` (peninsular only) | Official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from REE, including daily average, cheapest/peak hours, best 2-hour window, and optional contiguous window cost estimate. |
 | `find_cheapest_fuel` | `readOnlyHint: true` | `fuel_type` (`gasolina95`, `gasolina98`, `gasoleoA`, `gasoleoPremium`, `glp`), `province`, `municipality`, `postal_code`, `latitude`, `longitude`, `radius_km`, `sort_by` (`price`, `distance`), `limit` (1–50, default 10) | Searches official MITECO fuel station prices sorted by price or straight-line distance. |
 | `get_dgt_traffic_incidents` | `readOnlyHint: true` | `road` (e.g., `A-1`, `M-30`), `province`, `severity` (`high`, `highest`, `medium`, `low`), `cause`, `limit` (1–100, default 20) | Fetches live Spanish road traffic incidents from DGT DATEX II, most severe and newest first, with roadworks last. |
 | `get_weather_and_air_quality` | `readOnlyHint: true` | `location`, `latitude`, `longitude`, `days` (1–7, default 3) | Current weather, multi-day forecast, European Air Quality Index (PM2.5/PM10/UV), and 6 pollen types via Open-Meteo. |

@@ -6,7 +6,7 @@ import type {
 
 const DEFAULT_DGT_FEED_URL =
   "https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v36.xml";
-const USER_AGENT = "spain-daily-mcp/0.4.1";
+const USER_AGENT = "spain-daily-mcp/0.4.2";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -177,6 +177,19 @@ function normalizeForSearch(value: string): string {
     .trim();
 }
 
+/** Road identifiers compare on letters and digits only: "a 1", "A1" and "A-1" are one road. */
+function normalizeRoad(value: string): string {
+  return normalizeForSearch(value).replace(/[^a-z0-9]/g, "");
+}
+
+/** True for a complete DATEX II document, so error pages are not read as "no incidents". */
+function isDatexDocument(xml: string): boolean {
+  const body = xml.replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->/g, "").trim();
+  const root = /^<((?:[a-zA-Z0-9_-]+:)?(?:payload|d2LogicalModel))\b[^>]*?(\/?)>/.exec(body);
+  if (!root) return false;
+  return root[2] === "/" || body.endsWith(`</${root[1]}>`);
+}
+
 const SEVERITY_ORDER = ["highest", "high", "medium", "low", "lowest", "none"];
 
 function severityRank(severity: string): number {
@@ -282,11 +295,16 @@ export class DgtTrafficProvider {
     }
 
     const xml = await response.text();
+    if (!isDatexDocument(xml)) {
+      throw new Error(
+        "DGT traffic feed returned an invalid response (not a complete DATEX II document).",
+      );
+    }
     const fetchedAt = new Date().toISOString();
     const allIncidents = parseDgtDatex2Xml(xml);
 
     const roadFilter = options.road?.trim()
-      ? normalizeForSearch(options.road)
+      ? normalizeRoad(options.road)
       : undefined;
     const provinceFilter = options.province?.trim()
       ? normalizeForSearch(options.province)
@@ -299,8 +317,8 @@ export class DgtTrafficProvider {
       : undefined;
 
     const filtered = allIncidents.filter((incident) => {
-      if (roadFilter) {
-        if (!incident.road || !normalizeForSearch(incident.road).includes(roadFilter)) {
+      if (roadFilter !== undefined) {
+        if (!incident.road || normalizeRoad(incident.road) !== roadFilter) {
           return false;
         }
       }

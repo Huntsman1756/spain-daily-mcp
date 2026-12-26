@@ -2,7 +2,7 @@ import type { CulturalEvent, CulturalEventsReport } from "../types.js";
 
 const DEFAULT_MADRID_CULTURE_URL =
   "https://datos.madrid.es/egob/catalogo/206974-0-agenda-eventos-culturales-100.json";
-const USER_AGENT = "spain-daily-mcp/0.4.1";
+const USER_AGENT = "spain-daily-mcp/0.4.2";
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_LIMIT = 15;
 const MAX_LIMIT = 50;
@@ -178,15 +178,15 @@ export class MadridCultureProvider {
       );
     }
 
-    const payload: unknown = await response.json();
-    if (typeof payload !== "object" || payload === null) {
+    const payload: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    });
+    const graph = (payload as Record<string, unknown> | null)?.["@graph"];
+    if (!Array.isArray(graph)) {
       throw new Error("Madrid culture API returned an invalid JSON payload.");
     }
-
-    const graph = (payload as Record<string, unknown>)["@graph"];
-    const rawItems: MadridCultureRawItem[] = Array.isArray(graph)
-      ? (graph as MadridCultureRawItem[])
-      : [];
+    const rawItems = graph as MadridCultureRawItem[];
 
     const allEvents = rawItems.map((item, index) => mapRawEvent(item, index));
 

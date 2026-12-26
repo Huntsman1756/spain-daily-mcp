@@ -119,6 +119,9 @@ const trainsZip = zipSync({
   ),
 });
 
+// Clock for the fixed trip timestamps below (2024-05-10T09:55:00Z).
+const FIXTURE_NOW = 1715334900_000;
+
 const trainsPayload = {
   entity: [
     {
@@ -182,7 +185,8 @@ function trainsFetchMock(customUrl?: string): typeof fetch {
   }) as typeof fetch;
 }
 
-test("getTrains resolves padded trip/stop IDs, sorts by earliest stop, and formats local times", async () => {
+test("getTrains resolves padded trip/stop IDs, sorts by earliest stop, and formats local times", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: FIXTURE_NOW });
   const provider = new RenfeProvider(new TtlCache(), trainsFetchMock());
   const report = await provider.getTrains();
 
@@ -235,7 +239,8 @@ test("getTrains resolves padded trip/stop IDs, sorts by earliest stop, and forma
   assert.match(md, /CC BY 4\.0/);
 });
 
-test("getTrains filters by network, line, station substring (stops or routeName), delayedOnly, and limit", async () => {
+test("getTrains filters by network, line, station substring (stops or routeName), delayedOnly, and limit", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: FIXTURE_NOW });
   const customUrl = "https://example.test/custom_trip_updates.json";
   const provider = new RenfeProvider(
     new TtlCache(),
@@ -283,4 +288,101 @@ test("getTrains reports feed failures gracefully without throwing", async () => 
   assert.equal(report.totalMatches, 0);
   assert.match(report.warnings[0] ?? "", /unavailable/);
   assert.match(formatRenfeTrains(report), /Warning:.*unavailable/);
+});
+
+function alertsProvider(
+  informed: Array<Array<Record<string, string>>>,
+  staticZip = zip,
+): RenfeProvider {
+  const entity = informed.map((informedEntity, i) => ({
+    id: String(i),
+    alert: { informedEntity },
+  }));
+  return new RenfeProvider(new TtlCache(), async (input) =>
+    String(input).includes(".json")
+      ? Response.json({ entity })
+      : new Response(staticZip),
+  );
+}
+
+test("getAlerts assigns stop-only alerts to every network of the stop", async () => {
+  // 18005 is Pirámides (Madrid); 5753 is shared by León and Bilbao.
+  const provider = alertsProvider([
+    [{ stopId: "018005" }],
+    [{ stopId: "5753" }],
+    [{ stopId: "999999" }],
+  ]);
+  const madrid = await provider.getAlerts({ network: "Madrid" });
+  assert.deepEqual(madrid.alerts.map((a) => a.id), ["0"]);
+  assert.equal(madrid.alerts[0]?.network, "Madrid");
+  for (const network of ["León", "Bilbao"]) {
+    const report = await provider.getAlerts({ network });
+    assert.deepEqual(report.alerts.map((a) => a.id), ["1"]);
+    assert.equal(report.alerts[0]?.network, "León, Bilbao");
+  }
+  const all = await provider.getAlerts();
+  assert.equal(all.alerts[2]?.network, undefined);
+});
+
+test("getAlerts prefers the route network over a shared stop", async () => {
+  const provider = alertsProvider([[{ routeId: "60T0001C1", stopId: "5753" }]]);
+  assert.equal((await provider.getAlerts({ network: "León" })).totalMatches, 0);
+});
+
+test("getAlerts resolves padded and three-digit routes and shows the network name", async () => {
+  const staticZip = zipSync({
+    "agency.txt": strToU8("agency_id,agency_name\n01,Renfe Cercanias\n"),
+    "routes.txt": strToU8(
+      "route_id,route_short_name,agency_id\n00100T0001C9,C9,01\n",
+    ),
+  });
+  const provider = alertsProvider([[{ routeId: "00100T0001C9" }]], staticZip);
+  for (const network of ["Madrid", "Renfe Cercanias", "1"]) {
+    const report = await provider.getAlerts({ network });
+    assert.equal(report.totalMatches, 1, network);
+    assert.equal(report.alerts[0]?.network, "Madrid");
+    assert.deepEqual(report.alerts[0]?.routes, ["C9"]);
+  }
+});
+
+test("getAlerts warns about unassignable alerts only when filtering by network", async () => {
+  const provider = alertsProvider([
+    [{ stopId: "18005" }],
+    [{ stopId: "999999" }],
+    [{ routeId: "99X" }],
+    [{ routeId: "51T0001R1" }],
+  ]);
+  const filtered = await provider.getAlerts({ network: "Madrid" });
+  assert.match(filtered.warnings.join(), /^2 alert\(s\) could not be assigned/);
+  assert.match(formatRenfe(filtered), /Warning: 2 alert/);
+  assert.deepEqual((await provider.getAlerts()).warnings, []);
+});
+
+test("getTrains drops trains whose latest stop time is over 10 minutes old", async (t) => {
+  const now = 1715334900;
+  t.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
+  const train = (tripId: string, ...times: number[]) => ({
+    id: tripId,
+    tripUpdate: {
+      trip: { tripId },
+      stopTimeUpdate: times.map((time) => ({ departure: { time } })),
+    },
+  });
+  const entity = [
+    train("stale", now - 3600, now - 601),
+    train("recent", now - 600),
+    train("running", now - 3600, now + 60),
+    train("untimed"),
+  ];
+  const provider = new RenfeProvider(new TtlCache(), async (input) =>
+    String(input).includes(".json")
+      ? Response.json({ entity })
+      : new Response(trainsZip),
+  );
+  const report = await provider.getTrains();
+  assert.deepEqual(
+    report.trains.map((tr) => tr.tripId),
+    ["running", "recent", "untimed"],
+  );
+  assert.equal(report.totalMatches, 3);
 });

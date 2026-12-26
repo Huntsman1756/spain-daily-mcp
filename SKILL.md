@@ -13,7 +13,7 @@ With terminal access only, run `npx -y spain-daily-mcp tools` to inspect input s
 
 ## Tools (10 read-only)
 
-1. `get_electricity_prices` — Official REE PVPC hourly prices (`date`, `geo`), cheapest/peak hours, and optional contiguous window cost estimate (`duration_hours`, `consumption_kwh`).
+1. `get_electricity_prices` — Official REE PVPC hourly prices for peninsular Spain (`date`), cheapest/peak hours, and optional contiguous window cost estimate (`duration_hours`, `consumption_kwh`).
 2. `find_cheapest_fuel` — MITECO fuel station prices (`fuel_type`, `province`, `municipality`, `postal_code`, `limit`) with optional local straight-line radius/distance sorting (`latitude`, `longitude`, `radius_km`, `sort_by`).
 3. `get_dgt_traffic_incidents` — Live DGT DATEX II road incidents (`road`, `province`, `severity`, `cause`, `limit`).
 4. `get_weather_and_air_quality` — Open-Meteo current weather, 1–7 day forecast, European AQI, PM2.5/PM10, UV, and 6 pollen types (`location` or `latitude`/`longitude`, `days`).

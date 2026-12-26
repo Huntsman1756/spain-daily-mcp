@@ -22,7 +22,7 @@ import {
 
 export const SERVER_INFO = {
   name: "spain-daily-mcp",
-  version: "0.4.1",
+  version: "0.4.2",
 } as const;
 
 export const READ_ONLY_ANNOTATIONS = {
@@ -193,6 +193,7 @@ function formatFuelMarkdown(report: FuelSearchReport): string {
   const lines: string[] = [
     `## Cheapest Fuel Stations — ${fuelLabel}`,
     summary,
+    ...(report.warnings ?? []).map((warning) => `> Warning: ${warning}`),
   ];
 
   if (report.stations.length === 0) {
@@ -469,7 +470,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Get Electricity Prices (PVPC)",
       description:
-        "Get official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from Red Eléctrica de España (REE), including daily average, cheapest/peak hours, and best 2-hour window.",
+        "Get official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from Red Eléctrica de España (REE) for peninsular Spain, including daily average, cheapest/peak hours, and best 2-hour window.",
       inputSchema: {
         date: z
           .string()
@@ -481,7 +482,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           .string()
           .optional()
           .describe(
-            "Spanish geographic market zone (e.g., Peninsula, Canarias, Baleares, Ceuta, Melilla).",
+            "Only peninsular prices are available from this source. Omit, or use 'peninsular', 'peninsula', 'península' or 'españa peninsular'; any other value returns an error.",
           ),
       },
       annotations: READ_ONLY_ANNOTATIONS,
@@ -519,7 +520,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
         municipality: z
           .string()
           .optional()
-          .describe("Filter by municipality/city name."),
+          .describe("Filter by exact municipality/city name; partial matches are used, with a warning, only if no municipality has that name."),
         latitude: z.number().min(-90).max(90).optional(),
         longitude: z.number().min(-180).max(180).optional(),
         radius_km: z.number().positive().max(500).optional().describe("Straight-line radius. Requires latitude and longitude."),
@@ -566,7 +567,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
         road: z
           .string()
           .optional()
-          .describe("Filter by road identifier (e.g., A-1, A-2, M-30, AP-7)."),
+          .describe("Filter by exact road identifier (e.g., A-1, A-2, M-30, AP-7); case, spaces and hyphens are ignored."),
         province: z
           .string()
           .optional()
@@ -658,7 +659,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Search Cultural Events",
       description:
-        "Search municipal open-data cultural events (currently Madrid Datos Abiertos) by keyword, free entry, date range, or district.",
+        "Search municipal open-data cultural events (currently Madrid Datos Abiertos) by keyword, free entry, date range, or district. Without from_date or to_date, only events that have not ended before today are returned.",
       inputSchema: {
         query: z
           .string()
@@ -724,7 +725,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
 
   server.registerTool("get_renfe_alerts", {
     title: "Renfe Cercanías alerts",
-    description: "Find commuter rail service alerts by network, line or station. No inferred train delays.",
+    description: "Find commuter rail service alerts by network, line or station. Alerts that only name stops are assigned to networks from static stop data. No inferred train delays.",
     inputSchema: { ...railFilters, limit }, annotations: READ_ONLY_ANNOTATIONS,
   }, args => runToolSafely(async () => {
     const report = await service.renfe.getAlerts(args);
@@ -736,7 +737,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Renfe Cercanías live trains & delays",
       description:
-        "Get live Renfe Cercanías commuter train updates, upcoming stop times, and delays nationwide across Spain.",
+        "Get live Renfe Cercanías commuter train updates, upcoming stop times, and delays nationwide across Spain. Trains whose last reported stop time is over 10 minutes old are omitted.",
       inputSchema: {
         network: z
           .string()

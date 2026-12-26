@@ -1,6 +1,7 @@
 {
   "name": "spain-daily-mcp",
-  "version": "0.4.1",
+  "version": "0.4.2",
+  "mcpName": "io.github.Huntsman1756/spain-daily-mcp",
   "description": "Open-source, read-only Model Context Protocol (MCP) server for official Spanish daily public data: electricity prices (REE PVPC), fuel stations (MITECO), live road traffic (DGT DATEX II), weather/air quality/pollen (Open-Meteo), and municipal cultural events.",
   "license": "MIT",
   "repository": {
