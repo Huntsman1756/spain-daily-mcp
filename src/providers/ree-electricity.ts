@@ -27,6 +27,26 @@ interface ReeApiResponse {
   errors?: unknown;
 }
 
+const PENINSULAR_ALIASES = ["peninsular", "peninsula", "espana peninsular"];
+
+/**
+ * Normalises the requested zone. The REE endpoint only serves peninsular prices.
+ */
+export function normalizeElectricityGeo(geo?: string): "peninsular" {
+  const normalized = (geo ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+  if (normalized && !PENINSULAR_ALIASES.includes(normalized)) {
+    throw new Error(
+      `Unsupported geo "${geo?.trim()}". Only peninsular PVPC prices are available from this source.`,
+    );
+  }
+  return "peninsular";
+}
+
 /**
  * Returns today's date in Europe/Madrid formatted as YYYY-MM-DD.
  */
@@ -123,7 +143,7 @@ export class ReeElectricityProvider {
       );
     }
 
-    const geo = options?.geo?.trim() || "peninsular";
+    const geo = normalizeElectricityGeo(options?.geo);
     const url = `${this.baseUrl}?start_date=${date}T00:00&end_date=${date}T23:59&time_trunc=hour`;
     const fetchedAt = new Date().toISOString();
 
@@ -190,8 +210,12 @@ export class ReeElectricityProvider {
       });
     }
 
-    if (hourly.length === 0 && isFutureDate) {
-      throw new Error(notPublishedMessage);
+    if (hourly.length === 0) {
+      throw new Error(
+        isFutureDate
+          ? notPublishedMessage
+          : `REE returned no PVPC prices for ${date}. Try again later.`,
+      );
     }
 
     hourly.sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));
