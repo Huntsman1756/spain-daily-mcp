@@ -6,7 +6,7 @@ Run over stdio or CLI with `npx -y spain-daily-mcp` (Node.js 20 or later; inspec
 
 ## Read-only tools (10)
 
-- `get_electricity_prices`: Hourly PVPC prices from REE (`date`, `geo`), cheapest/peak hours, and optional contiguous window cost estimates (`duration_hours`, `consumption_kwh`).
+- `get_electricity_prices`: Hourly PVPC prices for peninsular Spain from REE (`date`), cheapest/peak hours, and optional contiguous window cost estimates (`duration_hours`, `consumption_kwh`).
 - `find_cheapest_fuel`: Cheapest MITECO fuel stations (`fuel_type`, `province`, `municipality`, `postal_code`, `limit`) plus optional local distance filtering (`latitude`, `longitude`, `radius_km`, `sort_by`).
 - `get_dgt_traffic_incidents`: Live DGT DATEX II road incidents (`road`, `province`, `severity`, `cause`, `limit`).
 - `get_weather_and_air_quality`: Open-Meteo weather, 1–7 day forecast, European AQI, PM2.5/PM10, UV, and 6 pollen types (`location`, `latitude`, `longitude`, `days`).

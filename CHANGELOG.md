@@ -5,6 +5,24 @@ All notable changes to `spain-daily-mcp` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-26
+
+### Fixed
+
+- **Traffic**: `road` now matches the exact road. Asking for `A-1` no longer returns `A-15`, `CA-183` or `Ma-11`.
+- **Fuel**: `municipality` now matches the exact town, so `Madrid` no longer returns Humanes de Madrid. Names such as `Las Rozas`, `A Coruña` and `Alicante` find their official spelling. Partial names still work, with a warning.
+- **Electricity**: `geo` values other than the peninsula now return an error. They used to return peninsular prices labelled as another zone.
+- **Electricity**: a day without prices from REE is now an error instead of an average of 0 €/kWh.
+- **Renfe alerts**: filtering by network now includes alerts that only name a station, and says how many alerts could not be assigned to a network.
+- **Renfe trains**: trains whose last reported stop time is more than 10 minutes old are left out.
+- **Weather**: if air quality is unavailable, the server tries again after a minute instead of waiting 15.
+- **Traffic, fuel and culture**: an invalid response from the source is now an error instead of "0 results".
+- **Culture**: searches without dates leave out events that have already ended.
+
+### Added
+
+- `server.json` and automatic publishing to the official MCP Registry.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

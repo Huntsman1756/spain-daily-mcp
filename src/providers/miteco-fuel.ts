@@ -359,9 +359,23 @@ export class MitecoFuelProvider {
     const isExact = (name: string) =>
       municipalityNames(name).some((alias) => wantedNames.includes(alias));
     const exact = stations.some((entry) => isExact(stationMunicipalityName(entry)));
-    const matchesMunicipality = (name: string) =>
-      !normalizedMunicipalityFilter ||
-      (exact ? isExact(name) : normalizeText(name).includes(normalizedMunicipalityFilter));
+    // "Las Rozas" is listed as "Rozas de Madrid (Las)"; "La Coruña" as "Coruña (A)".
+    const partialTerms = normalizedMunicipalityFilter
+      ? [
+          normalizedMunicipalityFilter,
+          normalizedMunicipalityFilter.replace(/^(el|la|los|las|a|o|as|os) /, ""),
+        ]
+      : [];
+    const isPartial = (name: string, term: string) =>
+      municipalityNames(name).some((alias) => alias.includes(term));
+    const partialTerm = partialTerms.find((term) =>
+      stations.some((entry) => isPartial(stationMunicipalityName(entry), term)),
+    );
+    const matchesMunicipality = (name: string) => {
+      if (!normalizedMunicipalityFilter) return true;
+      if (exact) return isExact(name);
+      return partialTerm !== undefined && isPartial(name, partialTerm);
+    };
 
     const warnings: string[] = [];
     if (municipalityFilter && !exact) {

@@ -67,6 +67,24 @@ describe("MITECO municipality filter", () => {
     }
   });
 
+  it("finds short names listed with a trailing article, with a warning", async () => {
+    const provider = fuel(
+      station("Rozas de Madrid (Las)"),
+      station("Rozas de Puerto Real"),
+      station("Coruña (A)"),
+      station("Madrid"),
+    );
+    for (const [asked, official] of [
+      ["Las Rozas", "Rozas de Madrid (Las)"],
+      ["La Coruña", "Coruña (A)"],
+    ]) {
+      const report = await provider.findCheapestFuel({ municipality: asked });
+      assert.deepEqual(report.stations.map((s) => s.municipality), [official]);
+      assert.match(report.warnings?.[0] ?? "", /partial matches/);
+    }
+    assert.deepEqual(await municipalities(provider, "La Nada"), []);
+  });
+
   it("falls back to partial names with a warning", async () => {
     const report = await fuel(station("Humanes de Madrid")).findCheapestFuel({ municipality: "Humanes" });
     assert.equal(report.totalMatches, 1);

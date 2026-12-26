@@ -185,7 +185,7 @@ function createMockFetch(): typeof fetch {
                 stopTimeUpdate: [
                   {
                     stopId: "0012",
-                    arrival: { time: 1715334900, delay: 180 },
+                    arrival: { time: Math.floor(Date.now() / 1000), delay: 180 },
                   },
                 ],
               },
