@@ -67,6 +67,6 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/tar-stream": "^3.1.5",
-    "typescript": "^5.8.3"
+    "typescript": "^7.1.2"
   }
 }
