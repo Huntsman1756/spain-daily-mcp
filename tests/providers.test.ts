@@ -297,7 +297,7 @@ describe("DgtTrafficProvider", () => {
       record("new", "accident", "highest", "2026-12-23T05:00:00+01:00"),
     ].join("");
     const provider = new DgtTrafficProvider({
-      fetchFn: async () => textResponse(xml),
+      fetchFn: async () => textResponse(`<d2:payload>${xml}</d2:payload>`),
     });
     const all = await provider.getTrafficIncidents();
     assert.deepEqual(

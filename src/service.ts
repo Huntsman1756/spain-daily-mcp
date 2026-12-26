@@ -289,22 +289,26 @@ export class SpainDailyService {
       };
     }
 
-    const providerOptions = options
-      ? {
-          query: options.query,
-          freeOnly: options.freeOnly,
-          fromDate: options.fromDate,
-          toDate: options.toDate,
-          district: options.district,
-          limit: options.limit,
-        }
-      : undefined;
+    // Without any date, start today so events that already ended are left out.
+    const fromDate =
+      options?.fromDate?.trim() ||
+      (options?.toDate?.trim()
+        ? undefined
+        : getTodayDate(this.config.defaultTimezone));
+    const providerOptions = {
+      query: options?.query,
+      freeOnly: options?.freeOnly,
+      fromDate,
+      toDate: options?.toDate,
+      district: options?.district,
+      limit: options?.limit,
+    };
 
     const key = buildCacheKey("culture", {
       city: "madrid",
       query: options?.query?.trim(),
       freeOnly: options?.freeOnly,
-      fromDate: options?.fromDate?.trim(),
+      fromDate,
       toDate: options?.toDate?.trim(),
       district: options?.district?.trim(),
       limit: options?.limit,
