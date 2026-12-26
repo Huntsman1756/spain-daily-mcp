@@ -178,15 +178,15 @@ export class MadridCultureProvider {
       );
     }
 
-    const payload: unknown = await response.json();
-    if (typeof payload !== "object" || payload === null) {
+    const payload: unknown = await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    });
+    const graph = (payload as Record<string, unknown> | null)?.["@graph"];
+    if (!Array.isArray(graph)) {
       throw new Error("Madrid culture API returned an invalid JSON payload.");
     }
-
-    const graph = (payload as Record<string, unknown>)["@graph"];
-    const rawItems: MadridCultureRawItem[] = Array.isArray(graph)
-      ? (graph as MadridCultureRawItem[])
-      : [];
+    const rawItems = graph as MadridCultureRawItem[];
 
     const allEvents = rawItems.map((item, index) => mapRawEvent(item, index));
 

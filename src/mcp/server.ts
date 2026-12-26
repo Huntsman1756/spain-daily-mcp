@@ -193,6 +193,7 @@ function formatFuelMarkdown(report: FuelSearchReport): string {
   const lines: string[] = [
     `## Cheapest Fuel Stations — ${fuelLabel}`,
     summary,
+    ...(report.warnings ?? []).map((warning) => `> Warning: ${warning}`),
   ];
 
   if (report.stations.length === 0) {
@@ -519,7 +520,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
         municipality: z
           .string()
           .optional()
-          .describe("Filter by municipality/city name."),
+          .describe("Filter by exact municipality/city name; partial matches are used, with a warning, only if no municipality has that name."),
         latitude: z.number().min(-90).max(90).optional(),
         longitude: z.number().min(-180).max(180).optional(),
         radius_km: z.number().positive().max(500).optional().describe("Straight-line radius. Requires latitude and longitude."),
@@ -566,7 +567,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
         road: z
           .string()
           .optional()
-          .describe("Filter by road identifier (e.g., A-1, A-2, M-30, AP-7)."),
+          .describe("Filter by exact road identifier (e.g., A-1, A-2, M-30, AP-7); case, spaces and hyphens are ignored."),
         province: z
           .string()
           .optional()
@@ -658,7 +659,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Search Cultural Events",
       description:
-        "Search municipal open-data cultural events (currently Madrid Datos Abiertos) by keyword, free entry, date range, or district.",
+        "Search municipal open-data cultural events (currently Madrid Datos Abiertos) by keyword, free entry, date range, or district. Without from_date or to_date, only events that have not ended before today are returned.",
       inputSchema: {
         query: z
           .string()

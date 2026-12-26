@@ -131,6 +131,7 @@ interface MitecoRawStation {
 interface MitecoApiResponse {
   Fecha?: string;
   ListaEESSPrecio?: unknown;
+  ResultadoConsulta?: unknown;
 }
 
 /**
@@ -143,6 +144,25 @@ function normalizeText(value: string): string {
     .toLowerCase()
     .trim()
     .replace(/\s+/g, " ");
+}
+
+/**
+ * Names a municipality can be asked by: each side of a bilingual "A/B" name, and
+ * the official trailing-article form ("Coruña (A)") in reading order ("A Coruña").
+ */
+function municipalityNames(value: string): string[] {
+  const full = normalizeText(value);
+  return [full, ...full.split("/")].flatMap((part) => {
+    const name = part.trim();
+    const article = /^(.+?) \((el|la|los|las|l'|els|les|a|o|as|os|es|sa|ses)\)$/.exec(name);
+    if (!article) return [name];
+    const [, rest, prefix] = article;
+    return [name, `${prefix}${prefix.endsWith("'") ? "" : " "}${rest}`];
+  });
+}
+
+function stationMunicipalityName(entry: MitecoRawStation): string {
+  return entry["Municipio"]?.trim() || entry["Localidad"]?.trim() || "";
 }
 
 /**
@@ -256,7 +276,17 @@ export class MitecoFuelProvider {
       );
     }
 
-    return (await response.json()) as MitecoApiResponse;
+    const payload = (await response.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null;
+      throw error;
+    })) as MitecoApiResponse | null;
+    if (
+      !Array.isArray(payload?.ListaEESSPrecio) ||
+      (payload.ResultadoConsulta !== undefined && payload.ResultadoConsulta !== "OK")
+    ) {
+      throw new Error("MITECO Geoportal fuel API returned an invalid response.");
+    }
+    return payload;
   }
 
   /**
@@ -294,9 +324,7 @@ export class MitecoFuelProvider {
     const { url, payload } = await this.fetchStations(
       provinceCode ? `/FiltroProvincia/${provinceCode}` : "/",
     );
-    const rawStations = Array.isArray(payload?.ListaEESSPrecio)
-      ? (payload.ListaEESSPrecio as MitecoRawStation[])
-      : [];
+    const rawStations = payload.ListaEESSPrecio as MitecoRawStation[];
 
     const priceField = FUEL_FIELD_MAP[fuelType];
     const normalizedProvinceFilter = provinceFilter
@@ -306,45 +334,59 @@ export class MitecoFuelProvider {
       ? normalizeText(municipalityFilter)
       : undefined;
 
+    const inProvince = (entry: MitecoRawStation): boolean => {
+      if (!normalizedProvinceFilter) return true;
+      const stationProvince = entry["Provincia"]?.trim() ?? "";
+      const stationProvinceCode =
+        entry["IDProvincia"]?.trim() || resolveProvinceCode(stationProvince);
+      const matchesCode =
+        provinceCode !== null &&
+        stationProvinceCode !== null &&
+        stationProvinceCode === provinceCode;
+      return (
+        matchesCode ||
+        normalizeText(stationProvince).includes(normalizedProvinceFilter)
+      );
+    };
+    const stations = rawStations.filter(
+      (entry) => entry && typeof entry === "object" && inProvince(entry),
+    );
+
+    // Exact-or-partial is decided on every station, before fuel and price filters.
+    const wantedNames = municipalityFilter
+      ? municipalityNames(municipalityFilter)
+      : [];
+    const isExact = (name: string) =>
+      municipalityNames(name).some((alias) => wantedNames.includes(alias));
+    const exact = stations.some((entry) => isExact(stationMunicipalityName(entry)));
+    const matchesMunicipality = (name: string) =>
+      !normalizedMunicipalityFilter ||
+      (exact ? isExact(name) : normalizeText(name).includes(normalizedMunicipalityFilter));
+
+    const warnings: string[] = [];
+    if (municipalityFilter && !exact) {
+      const partial = [...new Set(stations.map(stationMunicipalityName))]
+        .filter(matchesMunicipality);
+      if (partial.length > 0) {
+        warnings.push(
+          `No municipality is named exactly "${municipalityFilter}"; showing partial matches: ${partial.slice(0, 5).join(", ")}${partial.length > 5 ? ", …" : ""}.`,
+        );
+      }
+    }
+
     const matches: FuelStationPrice[] = [];
 
-    for (let i = 0; i < rawStations.length; i++) {
-      const entry = rawStations[i];
-      if (!entry || typeof entry !== "object") continue;
+    for (let i = 0; i < stations.length; i++) {
+      const entry = stations[i];
 
       const price = parseSpanishDecimal(entry[priceField]);
       if (price === null) continue;
 
       const stationProvince = entry["Provincia"]?.trim() ?? "";
-      const stationMunicipality =
-        entry["Municipio"]?.trim() || entry["Localidad"]?.trim() || "";
+      const stationMunicipality = stationMunicipalityName(entry);
       const stationPostalCode = entry["C.P."]?.trim() ?? "";
 
-      if (normalizedProvinceFilter) {
-        const stationProvinceCode =
-          entry["IDProvincia"]?.trim() ||
-          resolveProvinceCode(stationProvince);
-        const matchesCode =
-          provinceCode !== null &&
-          stationProvinceCode !== null &&
-          stationProvinceCode === provinceCode;
-        const matchesSubstring = normalizeText(stationProvince).includes(
-          normalizedProvinceFilter,
-        );
-        if (!matchesCode && !matchesSubstring) {
-          continue;
-        }
-      }
-
-      if (normalizedMunicipalityFilter) {
-        if (
-          !normalizeText(stationMunicipality).includes(
-            normalizedMunicipalityFilter,
-          )
-        ) {
-          continue;
-        }
-      }
+      if (!matchesMunicipality(stationMunicipality)) continue;
 
       if (postalCodeFilter) {
         if (!stationPostalCode.startsWith(postalCodeFilter)) {
@@ -403,6 +445,7 @@ export class MitecoFuelProvider {
       },
       ...(updatedAt ? { updatedAt } : {}),
       totalMatches: matches.length,
+      ...(warnings.length > 0 ? { warnings } : {}),
       stations: matches.slice(0, limit).map(station => station.distanceKm === undefined
         ? station : { ...station, distanceKm: Number(station.distanceKm.toFixed(3)) }),
       source: {
