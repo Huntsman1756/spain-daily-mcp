@@ -469,7 +469,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
     {
       title: "Get Electricity Prices (PVPC)",
       description:
-        "Get official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from Red Eléctrica de España (REE), including daily average, cheapest/peak hours, and best 2-hour window.",
+        "Get official hourly Spanish PVPC electricity prices (€/kWh and €/MWh) from Red Eléctrica de España (REE) for peninsular Spain, including daily average, cheapest/peak hours, and best 2-hour window.",
       inputSchema: {
         date: z
           .string()
@@ -481,7 +481,7 @@ export function createMcpServer(service: SpainDailyService): McpServer {
           .string()
           .optional()
           .describe(
-            "Spanish geographic market zone (e.g., Peninsula, Canarias, Baleares, Ceuta, Melilla).",
+            "Only peninsular prices are available from this source. Omit, or use 'peninsular', 'peninsula', 'península' or 'españa peninsular'; any other value returns an error.",
           ),
       },
       annotations: READ_ONLY_ANNOTATIONS,
